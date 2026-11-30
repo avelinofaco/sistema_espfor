@@ -1,5 +1,5 @@
 {
-  "name": "espfor-frontend",
+  "name": "figma-make-app",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,38 +7,21 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "format": "prettier --write src tests scripts package.json tsconfig.json vite.config.ts eslint.config.mjs .prettierrc.json",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests --max-warnings 0",
-    "format:check": "prettier --check src tests scripts package.json tsconfig.json vite.config.ts eslint.config.mjs .prettierrc.json",
-    "test": "vitest run --exclude tests/smoke.test.mjs",
-    "test:watch": "vitest",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run check:imports && npm test && npm run build",
-    "test:smoke": "node --experimental-strip-types --test tests/smoke.test.mjs",
-    "check:imports": "node scripts/check-imports.mjs"
+    "format": "oxfmt"
   },
   "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-router-dom": "^7.0.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
-    "eslint": "^9.0.0",
-    "eslint-plugin-react-hooks": "^5.0.0",
-    "prettier": "^3.0.0",
     "tailwindcss": "^4.0.0",
+    "@tailwindcss/vite": "^4.0.0",
+    "oxfmt": "^0.2.0",
     "typescript": "^5.7.0",
-    "typescript-eslint": "^8.0.0",
-    "vite": "^8.0.5",
-    "vitest": "^4.0.0"
-  },
-  "engines": {
-    "node": "^20.19.0 || >=22.12.0"
-  },
-  "packageManager": "npm@11.21.3"
+    "vite": "^8.0.5"
+  }
 }
