@@ -1,3 +1,4 @@
+import { initialManagers } from "@/features/auth/identity"
 import { useDemoPreference } from "@/shared/lib/useDemoPreference"
 import { nextDemoId } from "@/mocks/commands"
 import { FormEvent, useState } from "react"
@@ -26,24 +27,7 @@ import {
 } from "@/features/overview/legacyHelpers"
 
 export function AdminUserManagementPage() {
-  const [managers, setManagers] = useDemoPreference("managers", [
-    {
-      id: 1,
-      name: "Carla Souza",
-      email: "carla@espfor.fortaleza.ce.gov.br",
-      profile: "Coordenador",
-      credentialState: "Configurada",
-      status: "Ativa",
-    },
-    {
-      id: 2,
-      name: "Renata Lima",
-      email: "renata@espfor.fortaleza.ce.gov.br",
-      profile: "Secretária",
-      credentialState: "Configurada",
-      status: "Ativa",
-    },
-  ])
+  const [managers, setManagers] = useDemoPreference("managers", initialManagers)
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeading

@@ -130,3 +130,156 @@ test("ações de escrita distintas de visualização", () => {
   assert.equal(can("document.issue", "Coordenador"), false)
   assert.throws(() => requireAction("user.manage", "Aluno"))
 })
+import {
+  authenticateIdentity,
+  buildAccounts,
+  initialManagers,
+  resolveIdentity,
+} from "../src/features/auth/identity.ts"
+
+import { restoreSession, saveSession, sessionKey } from "../src/features/auth/sessionStorage.ts"
+
+const authFixture = {
+  id: 42,
+  name: "Pessoa Teste",
+  email: "admin-palavra@example.test",
+  cpf: "12345678901",
+  profession: "Teste",
+  profile: "Aluno",
+  unit: "Teste",
+  role: "Aluno",
+  status: "Aprovado",
+}
+
+test("AUTH-01: seis identidades demo usam o perfil cadastrado", () => {
+  const accounts = buildAccounts([], initialManagers)
+
+  for (const slug of [
+    "aluno",
+    "professor",
+    "coordenador",
+    "secretaria",
+    "administrador",
+    "palestrante",
+  ]) {
+    const user = authenticateIdentity(accounts, ` ${slug.toUpperCase()}@ESPFOR.DEMO `, "123")
+
+    assert.equal(dashboardPath(user.profile), `/app/${slug}/overview`)
+  }
+
+  assert.equal(
+    authenticateIdentity(accounts, "facilitador@espfor.demo", "123").userId,
+    "demo-palestrante",
+  )
+})
+
+test("AUTH-01: CPF com máscara e perfil não inferido pelo e-mail", () => {
+  const accounts = buildAccounts([authFixture], [])
+
+  assert.equal(authenticateIdentity(accounts, "123.456.789-01", "123").profile, "Aluno")
+
+  assert.equal(authenticateIdentity(accounts, authFixture.email, "123").profile, "Aluno")
+})
+
+test("AUTH-01: desconhecido, identificador vazio e senha em branco não entram", () => {
+  const accounts = buildAccounts([], [])
+
+  assert.throws(
+    () => authenticateIdentity(accounts, "admin@unknown.test", "123"),
+    /Conta não encontrada/,
+  )
+
+  assert.throws(() => authenticateIdentity(accounts, "", "123"), /Informe/)
+
+  assert.throws(() => authenticateIdentity(accounts, "aluno@espfor.demo", "  "), /senha não vazia/)
+})
+
+test("AUTH-01: status pendente, recusado e bloqueado impedem acesso", () => {
+  for (const [status, expected] of [
+    ["Pendente", /em análise/],
+    ["Recusado", /recusado/],
+  ]) {
+    assert.throws(
+      () =>
+        authenticateIdentity(
+          buildAccounts([{ ...authFixture, status }], []),
+          authFixture.email,
+          "123",
+        ),
+      expected,
+    )
+  }
+
+  assert.throws(
+    () =>
+      authenticateIdentity(
+        buildAccounts([authFixture], [], ["registration-42"]),
+        authFixture.email,
+        "123",
+      ),
+    /bloqueada/,
+  )
+
+  assert.throws(
+    () =>
+      authenticateIdentity(
+        buildAccounts([], [{ ...initialManagers[0], status: "Suspensa" }]),
+        initialManagers[0].email,
+        "123",
+      ),
+    /bloqueada/,
+  )
+})
+
+test("AUTH-01: identificador duplicado não libera acesso ambíguo", () => {
+  const accounts = buildAccounts([authFixture, { ...authFixture, id: 43 }], [])
+
+  assert.throws(() => authenticateIdentity(accounts, authFixture.email, "123"), /duplicada/)
+})
+
+test("AUTH-01: sessão usa ID, revalida autorização e logout limpa", () => {
+  const data = new Map()
+
+  const storage = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: (key) => data.delete(key),
+  }
+
+  let accounts = buildAccounts([authFixture], [])
+
+  const resolve = (id) => resolveIdentity(accounts, id)
+
+  const user = authenticateIdentity(accounts, authFixture.email, "123")
+
+  saveSession(storage, user)
+
+  assert.deepEqual(JSON.parse(storage.getItem(sessionKey)), { userId: user.userId })
+
+  storage.setItem(
+    sessionKey,
+    JSON.stringify({
+      ...user,
+      profile: "Administrador",
+    }),
+  )
+
+  assert.equal(restoreSession(storage, resolve).profile, "Aluno")
+
+  accounts = buildAccounts([authFixture], [], [user.userId])
+
+  assert.equal(restoreSession(storage, resolve), null)
+
+  assert.equal(storage.getItem(sessionKey), null)
+
+  accounts = buildAccounts([authFixture], [])
+
+  saveSession(storage, user)
+  saveSession(storage, null)
+
+  assert.equal(restoreSession(storage, resolve), null)
+
+  storage.setItem(sessionKey, "{invalid")
+
+  assert.equal(restoreSession(storage, resolve), null)
+})

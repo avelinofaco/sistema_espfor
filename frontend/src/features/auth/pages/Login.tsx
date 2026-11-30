@@ -2,9 +2,8 @@ import { ModalFrame } from "@/shared/ui/ModalFrame"
 import { FormEvent, useState } from "react"
 import { Brand } from "@/shared/ui/Brand"
 import { Icon } from "@/shared/ui/Icon"
-import { mockRegistrationRequests } from "@/mocks/legacyData"
 import { SessionUser } from "@/shared/types"
-import { demoAccounts } from "../demoAccounts"
+import { loginWithIdentity } from "../services"
 
 export function Login({
   onLogin,
@@ -24,61 +23,34 @@ export function Login({
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
   const [recoverySent, setRecoverySent] = useState(false)
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const normalized = identifier.toLocaleLowerCase("pt-BR").trim()
-    const request = mockRegistrationRequests.find(
-      (item) => item.email.toLocaleLowerCase("pt-BR") === normalized,
-    )
-    if (request?.status === "Pendente") {
-      setLoginFeedback({
-        type: "info",
-        message:
-          "Seu cadastro ainda está em análise pela Coordenação. Você receberá um retorno após a decisão.",
-      })
-      return
-    }
-    if (request?.status === "Recusado") {
+    setLoginFeedback(null)
+    const form = new FormData(event.currentTarget)
+    try {
+      onLogin(loginWithIdentity(identifier, String(form.get("password") ?? "")))
+    } catch (error) {
       setLoginFeedback({
         type: "error",
         message:
-          "Seu cadastro não foi aprovado. Entre em contato com o suporte para consultar o motivo ou atualizar seus dados.",
+          error instanceof Error ? error.message : "Não foi possível entrar. Tente novamente.",
       })
-      return
     }
-    const demo = Object.prototype.hasOwnProperty.call(demoAccounts, normalized)
-      ? demoAccounts[normalized]
-      : undefined
-    if (!demo && request?.status !== "Aprovado") {
-      setLoginFeedback({
-        type: "error",
-        message: "Conta não encontrada. Use uma conta de demonstração ou um cadastro aprovado.",
-      })
-      return
-    }
-    onLogin(
-      demo ?? {
-        name: request!.name,
-        profile: request!.profile,
-        userId: `registration-${request!.id}`,
-        email: request!.email,
-      },
-    )
   }
 
   return (
-    <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-[minmax(30rem,0.88fr)_minmax(36rem,1.12fr)]">
-      <section className="relative flex min-h-72 overflow-hidden bg-brand-orange p-7 text-white sm:p-10 lg:min-h-screen lg:p-14">
+    <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)]">
+      <section className="relative flex min-h-72 overflow-hidden bg-ink p-7 text-white sm:p-10 lg:min-h-screen lg:p-14">
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute -left-28 bottom-12 size-80 rounded-full border-[3rem] border-white/5" />
           <div className="absolute -right-16 -top-10 size-72 rounded-full bg-[#f3e5ce]/25 blur-sm" />
-          <div className="absolute bottom-0 right-0 h-2/5 w-3/5 rounded-tl-[8rem] bg-brand-teal/90" />
-          <div className="absolute bottom-0 right-0 h-[30%] w-[44%] rounded-tl-[7rem] bg-[#f3e5ce]" />
+          <div className="absolute bottom-0 right-0 h-2/5 w-3/5 rounded-tl-[8rem] bg-brand-orange/90" />
+          <div className="absolute bottom-0 right-0 h-[30%] w-[44%] rounded-tl-[7rem] bg-[#0c7c75]" />
           <div className="pattern-grid absolute inset-0 opacity-20" />
         </div>
 
         <div className="relative z-10 flex w-full flex-col">
-          <div className="[&_*]:text-white">
+          <div className="**:text-white">
             <Brand />
           </div>
           <div className="my-auto max-w-lg py-12 lg:py-0">
@@ -87,7 +59,7 @@ export function Login({
               Educação que transforma a saúde pública
             </div>
             <h1 className="text-4xl font-extrabold leading-[1.08] tracking-[-0.02em] sm:text-5xl xl:text-6xl">
-              Conhecimento para cuidar de <span className="text-[#f3e5ce]">Fortaleza.</span>
+              Conhecimento para cuidar de <span className="text-[#65d2c7]">Fortaleza.</span>
             </h1>
             <p className="mt-6 max-w-md text-sm leading-7 text-white/70 sm:text-base">
               Acesse cursos, acompanhe sua jornada e encontre tudo o que precisa para continuar
@@ -95,38 +67,43 @@ export function Login({
             </p>
           </div>
           <div className="hidden items-center gap-2 text-xs font-medium text-white/55 lg:flex">
-            <span className="size-1.5 rounded-full bg-[#f3e5ce]" />
+            <span className="size-1.5 rounded-full bg-[#0c7c75]" />
             Prefeitura de Fortaleza · Secretaria Municipal da Saúde
           </div>
         </div>
       </section>
 
-      <section className="flex min-h-[42rem] items-center justify-center bg-white px-6 py-14 sm:px-12 lg:min-h-screen">
+      <section className="flex min-h-0 items-center justify-center bg-white px-6 py-14 sm:px-12 lg:min-h-screen">
         <div className="w-full max-w-md">
           <div className="mb-10">
             <div className="mb-4 text-xs font-extrabold uppercase tracking-[0.18em] text-brand-orange">
               Portal ESPFOR
             </div>
             <h2 className="text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-              Boas-vindas!
+              Boas-vindas ao Portal ESPFOR
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              Entre com seus dados para acessar o ambiente de aprendizagem.
+              Acesse seu ambiente de aprendizagem e gestão.
             </p>
           </div>
 
           <form className="space-y-5" onSubmit={submit}>
             <label className="block">
-              <span className="mb-2 block text-sm font-bold text-ink">Nome, CPF ou e-mail</span>
+              <span className="mb-2 block text-sm font-bold text-ink">E-mail ou CPF</span>
               <span className="input-shell">
                 <Icon name="user" className="size-5 text-muted" />
                 <input
                   required
                   type="text"
                   value={identifier}
-                  onChange={(event) => setIdentifier(event.target.value)}
-                  placeholder="Ex.: Carla Souza ou carla@escola.gov.br"
-                  className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate-400"
+                  onChange={(event) => {
+                    setIdentifier(event.target.value)
+                    setLoginFeedback(null)
+                  }}
+                  name="identifier"
+                  autoComplete="username"
+                  placeholder="Ex.: aluno@espfor.demo"
+                  className="min-w-0 w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate-400"
                 />
               </span>
             </label>
@@ -138,10 +115,11 @@ export function Login({
                 <input
                   required
                   name="password"
+                  onChange={() => setLoginFeedback(null)}
                   autoComplete="current-password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Digite sua senha"
-                  className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate-400"
+                  className="min-w-0 w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate-400"
                 />
                 <button
                   type="button"
@@ -155,14 +133,7 @@ export function Login({
               </span>
             </label>
 
-            <div className="flex items-center justify-between gap-4">
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
-                <input
-                  type="checkbox"
-                  className="size-4 rounded border-slate-300 accent-[var(--color-brand-teal)]"
-                />
-                Lembrar acesso
-              </label>
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -186,15 +157,43 @@ export function Login({
 
           {loginFeedback && (
             <div
+              role="alert"
               className={`mt-5 rounded-2xl border p-4 text-xs leading-5 ${
                 loginFeedback.type === "error"
-                  ? "border-brand-orange/20 bg-orange-soft text-brand-orange"
+                  ? "border-brand-orange/20 bg-orange-soft text-orange-dark"
                   : "border-brand-blue/20 bg-blue-soft text-brand-blue"
               }`}
             >
               {loginFeedback.message}
             </div>
           )}
+
+          <details className="mt-5 rounded-xl border border-slate-200 p-4 text-xs text-muted">
+            <summary className="cursor-pointer font-bold text-ink">Contas de demonstração</summary>
+            <p className="mt-2">Use qualquer senha não vazia. Não informe dados reais.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {[
+                "aluno",
+                "professor",
+                "coordenador",
+                "secretaria",
+                "administrador",
+                "palestrante",
+              ].map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  className="rounded-lg border border-slate-200 break-all p-2 text-left font-semibold text-teal-dark hover:bg-teal-soft"
+                  onClick={() => {
+                    setIdentifier(`${role}@espfor.demo`)
+                    setLoginFeedback(null)
+                  }}
+                >
+                  {role}@espfor.demo
+                </button>
+              ))}
+            </div>
+          </details>
 
           <div className="mt-7 flex items-center justify-center gap-2 rounded-2xl bg-slate-50 p-4 text-sm text-muted">
             Ainda não tem acesso?
@@ -240,7 +239,8 @@ export function Login({
             </div>
             <h2 className="mt-5 text-2xl font-extrabold">Redefinir senha</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Informe o e-mail associado à sua conta. Enviaremos as instruções de redefinição.
+              Informe o e-mail associado à sua conta. Neste protótipo, a recuperação é apenas
+              simulada.
             </p>
             <label className="mt-6 block">
               <span className="field-label">E-mail cadastrado</span>
@@ -253,7 +253,7 @@ export function Login({
             </label>
             {recoverySent ? (
               <div className="mt-5 rounded-2xl bg-teal-soft p-4 text-xs font-bold leading-5 text-teal-dark">
-                Instruções enviadas. Verifique sua caixa de entrada e a pasta de spam.
+                Solicitação simulada. Nenhum e-mail real foi enviado.
               </div>
             ) : (
               <button className="primary-button mt-6">
