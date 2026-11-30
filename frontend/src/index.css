@@ -1,17 +1,19 @@
 @import "tailwindcss";
 
 @theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.35;
   --font-sans: "Plus Jakarta Sans", sans-serif;
   --color-brand-orange: #f26b21;
-  --color-orange-dark: #d95312;
+  --color-orange-dark: #9a3b0b;
   --color-orange-soft: #fff2e9;
   --color-brand-teal: #16a69a;
-  --color-teal-dark: #0c7c75;
+  --color-teal-dark: #08665f;
   --color-teal-soft: #e6f7f5;
   --color-brand-blue: #3978bc;
   --color-blue-soft: #eaf3fc;
   --color-ink: #172b3a;
-  --color-muted: #71808c;
+  --color-muted: #52616d;
   --color-canvas: #f6f8fa;
   --shadow-card: 0 10px 35px rgba(23, 43, 58, 0.055);
   --shadow-brand: 0 10px 24px rgba(242, 107, 33, 0.24);
@@ -19,7 +21,8 @@
 
 @layer base {
   body {
-    min-width: 320px;
+    min-width: 0;
+    font-size: 16px;
     min-height: 100vh;
     background: var(--color-canvas);
     color: var(--color-ink);
@@ -48,7 +51,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--color-brand-teal) 30%, transparent);
+    outline: 3px solid var(--color-teal-dark);
     outline-offset: 2px;
   }
 }
@@ -59,7 +62,7 @@
   }
 
   .primary-button {
-    @apply flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-brand-orange px-6 text-sm font-extrabold text-white shadow-brand transition hover:bg-orange-dark hover:shadow-lg active:scale-[0.99];
+    @apply flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-orange-dark px-6 text-sm font-extrabold text-white shadow-brand transition hover:bg-orange-dark hover:shadow-lg active:scale-[0.99];
   }
 
   .icon-button {
@@ -83,11 +86,11 @@
   }
 
   .badge {
-    @apply rounded-full px-3 py-1.5 text-[0.62rem] font-extrabold;
+    @apply rounded-full px-3 py-1.5 text-xs font-extrabold;
   }
 
   .badge-orange {
-    @apply bg-orange-soft text-brand-orange;
+    @apply bg-orange-soft text-orange-dark;
   }
 
   .badge-teal {
@@ -127,7 +130,7 @@
   }
 
   .compact-input {
-    @apply h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[0.68rem] text-ink outline-none transition focus:border-brand-teal;
+    @apply h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-ink outline-none transition focus:border-brand-teal;
   }
 
   .secondary-button {
@@ -163,4 +166,81 @@
 
 .animate-reveal {
   animation: reveal 240ms ease-out both;
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #08665f;
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--color-teal-dark);
+    outline-offset: 3px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  [aria-invalid="true"] {
+    border-color: #991b1b;
+  }
+  img,
+  svg,
+  iframe {
+    max-width: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+@layer components {
+  .field-label,
+  .form-input,
+  .compact-input,
+  .standalone-input,
+  .form-textarea {
+    font-size: 0.875rem;
+  }
+  .compact-input {
+    min-height: 40px;
+  }
+  .primary-button,
+  .secondary-button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  .compact-input,
+  .standalone-input {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .summary-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  main {
+    overflow-wrap: anywhere;
+  }
 }
