@@ -20,6 +20,10 @@
 }
 
 @layer base {
+  html:has([aria-label="Usuários do sistema"], [aria-label="Tabelas auxiliares"]) {
+    scrollbar-gutter: stable;
+  }
+
   body {
     min-width: 0;
     font-size: 16px;
