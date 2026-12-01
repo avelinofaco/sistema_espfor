@@ -1,3 +1,4 @@
+import type { AuxiliaryItem } from "@/features/settings/types"
 import {
   AcademicDocumentRequest,
   AppSystemState,
@@ -622,3 +623,13 @@ export const roleOverview: RoleOverviews = {
     task: "Gerenciar usuários, perfis e segurança do sistema",
   },
 }
+
+export const auxiliaryItems: AuxiliaryItem[] = [
+  { id: "unit-centro", category: "healthUnits", name: "UAPS Centro", active: true },
+  { id: "unit-jose-walter", category: "healthUnits", name: "UAPS José Walter", active: true },
+  { id: "sector-aps", category: "sectors", name: "Atenção Primária", active: true },
+  { id: "profession-enfermagem", category: "professions", name: "Enfermagem", active: true },
+  { id: "profession-medicina", category: "professions", name: "Medicina", active: true },
+  { id: "assessment-prova", category: "assessmentTypes", name: "Prova", active: true },
+  { id: "assessment-trabalho", category: "assessmentTypes", name: "Trabalho", active: true },
+]

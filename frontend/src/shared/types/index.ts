@@ -48,6 +48,7 @@ export type DashboardView =
   | "lectures"
   | "auditLogs"
   | "reports"
+  | "auxiliaryTables"
   | "system"
   | "settings"
 

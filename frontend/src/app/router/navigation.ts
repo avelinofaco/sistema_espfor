@@ -12,6 +12,7 @@ export const navigation: NavigationItem[] = [
   { id: "lectures", label: "Palestras", icon: "calendar" },
   { id: "auditLogs", label: "Logs de Auditoria", icon: "lock" },
   { id: "reports", label: "Relatórios", icon: "grid" },
+  { id: "auxiliaryTables", label: "Tabelas auxiliares", icon: "folder" },
   { id: "system", label: "Configuração geral", icon: "building" },
   { id: "settings", label: "Meu perfil", icon: "user" },
 ]
