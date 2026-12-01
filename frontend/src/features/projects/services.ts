@@ -1,3 +1,4 @@
+import { validateProject } from "./validation"
 import { useAcademicServices } from "@/app/providers/AcademicProvider"
 import { useRepository } from "@/shared/lib/useRepository"
 import { transactDemo } from "@/mocks/legacyData"
@@ -7,6 +8,7 @@ export function useProjects() {
   return useRepository(useAcademicServices().projects)
 }
 export async function saveProjectWithCourses(project: Project, ids: string[], create: boolean) {
+  validateProject(project)
   await waitForMock(true)
   return transactDemo((draft) => {
     const existing = draft.projectData.findIndex((row) => row.id === project.id)

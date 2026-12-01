@@ -1,3 +1,5 @@
+import { validDateRange } from "@/shared/lib/dates"
+import { validateProject } from "@/features/projects/validation"
 import { readDemo, transactDemo, type DemoCollections } from "../legacyData"
 import { waitForMock } from "../storage/scenario"
 import type { DataRepository } from "@/shared/types/repository"
@@ -17,16 +19,21 @@ export function collectionRepository<K extends Collection>(key: K): DataReposito
         course.hours <= 0 ||
         !Number.isInteger(course.vacancies) ||
         course.vacancies < 1 ||
-        course.start > course.end
+        !validDateRange(course.start, course.end) ||
+        !course.schedule.trim()
       )
         throw Error("Revise o nome, a carga horária, as vagas e o período.")
+      if (
+        course.enrollmentPeriod &&
+        !validDateRange(course.enrollmentPeriod.start, course.enrollmentPeriod.end)
+      )
+        throw Error("Informe um período válido para as inscrições.")
       if (course.type === "Projeto" && !draft.projectData.some((p) => p.id === course.projectId))
         throw Error("Selecione um projeto válido.")
     }
     if (key === "projectData") {
       const project = row as unknown as DemoCollections["projectData"][number]
-      if (!project.name.trim() || project.start > project.end)
-        throw Error("Revise o nome e o período do projeto.")
+      validateProject(project)
     }
   }
   return {
@@ -44,10 +51,16 @@ export function collectionRepository<K extends Collection>(key: K): DataReposito
         const rows = draft[key] as unknown as Item<K>[]
         if (rows.some((item) => item.id === row.id)) throw Error("ID duplicado")
         rows.unshift(structuredClone(row))
-        if (key === "courseData")
+        if (key === "courseData") {
+          const course = draft.courseData[0]
+          if (course.enrollmentPeriod) {
+            draft.mockEnrollmentPeriods[course.id] = course.enrollmentPeriod
+            delete course.enrollmentPeriod
+          }
           for (const project of draft.projectData)
             project.courses = draft.courseData.filter((c) => c.projectId === project.id).length
-        return row
+        }
+        return rows[0]
       })
     },
     async update(id, row) {
@@ -57,6 +70,23 @@ export function collectionRepository<K extends Collection>(key: K): DataReposito
         const rows = draft[key] as unknown as Item<K>[]
         const index = rows.findIndex((item) => item.id === id)
         if (index < 0 || row.id !== id) throw Error("Registro não encontrado")
+        if (key === "courseData") {
+          const previous = draft.courseData[index]
+          const course = row as unknown as typeof previous
+          if (course.title !== previous.title) {
+            for (const linked of [...draft.classData, ...draft.mockEnrollmentRequests]) {
+              if (
+                linked.courseId ? linked.courseId === course.id : linked.course === previous.title
+              ) {
+                linked.courseId = course.id
+                linked.course = course.title
+              }
+            }
+            const period =
+              draft.mockEnrollmentPeriods[course.id] ?? draft.mockEnrollmentPeriods[previous.title]
+            if (period) draft.mockEnrollmentPeriods[course.id] = period
+          }
+        }
         rows[index] = structuredClone(row)
         if (key === "courseData" || key === "projectData") {
           for (const course of draft.courseData) {

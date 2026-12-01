@@ -36,10 +36,9 @@ afterEach(() => vi.unstubAllGlobals())
 describe("domínio acadêmico", () => {
   it("persiste curso e aprova inscrição de outro perfil após reiniciar módulos", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")
-    const { transactDemo } = await import("../src/mocks/legacyData")
-    await collectionRepository("courseData").create(course)
-    transactDemo((d) => {
-      d.mockEnrollmentPeriods[course.id] = { start: "2020-01-01", end: "2099-12-31" }
+    await collectionRepository("courseData").create({
+      ...course,
+      enrollmentPeriod: { start: "2020-01-01", end: "2099-12-31" },
     })
     vi.resetModules()
     const { requestEnrollment, reviewEnrollment } =
@@ -56,6 +55,57 @@ describe("domínio acadêmico", () => {
     )
     expect(readDemo().mockUserNotifications.some((n) => n.userId === student.userId)).toBe(true)
   })
+  it("rejeita períodos inválidos antes de salvar vínculos ou cursos", async () => {
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const { saveProjectWithCourses } = await import("../src/features/projects/services")
+    const { collectionRepository } = await import("../src/mocks/repositories/collections")
+    const before = readDemo()
+    await expect(
+      saveProjectWithCourses(
+        { ...before.projectData[0], id: "invalido", start: "2026-02-30" },
+        [before.courseData[0].id],
+        true,
+      ),
+    ).rejects.toThrow("período")
+    await expect(
+      collectionRepository("courseData").create({
+        ...course,
+        enrollmentPeriod: { start: "2026-12-02", end: "2026-12-01" },
+      }),
+    ).rejects.toThrow("inscrições")
+    expect(readDemo()).toEqual(before)
+  })
+
+  it("aloca somente aprovados disponíveis e preserva a turma quando a seleção falha", async () => {
+    const { assignClassStudents, availableEnrollments } =
+      await import("../src/features/classes/services")
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const group = { ...readDemo().classData[2], id: 99, capacity: 1, students: 0 }
+    const candidate = availableEnrollments(group.courseId!)[0]
+    expect(candidate.student).toBe("Ana Beatriz Lima")
+    expect(() => assignClassStudents("Secretária", group, [])).toThrow()
+    expect(() => assignClassStudents("Coordenador", group, [1])).toThrow()
+    expect(() => assignClassStudents("Coordenador", group, [candidate.id, candidate.id])).toThrow()
+    expect(readDemo().classData.some((row) => row.id === group.id)).toBe(false)
+    assignClassStudents("Coordenador", group, [candidate.id])
+    expect(() => assignClassStudents("Coordenador", group.id, [candidate.id])).toThrow()
+    expect(availableEnrollments(group.courseId!)).toEqual([])
+    vi.resetModules()
+    const { readDemo: reload } = await import("../src/mocks/legacyData")
+    expect(reload().mockClassRosters[group.id][0][0]).toBe(candidate.student)
+  })
+
+  it("exporta as mesmas linhas da prévia, inclusive nas datas de limite", async () => {
+    const { operationalReport, reportCsv } = await import("../src/features/reports/operational")
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const data = readDemo()
+    data.courseData = [{ ...course, title: 'Oficina; "Saúde"' }]
+    const report = operationalReport(data, "Cursos", course.end, course.end)
+    expect(report.rows.map((r) => r.id)).toEqual([course.id])
+    expect(reportCsv(report)).toContain('"Oficina; ""Saúde"""')
+    expect(operationalReport(data, "Cursos", "2100-01-01").rows).toEqual([])
+  })
+
   it("falha simulada e papel indevido não gravam", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")
     const { readDemo } = await import("../src/mocks/legacyData")

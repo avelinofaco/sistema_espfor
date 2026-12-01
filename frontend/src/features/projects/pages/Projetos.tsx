@@ -1,5 +1,5 @@
 import { ModalFrame } from "@/shared/ui/ModalFrame"
-import { can } from "@/app/router/permissions"
+import { validDateRange } from "@/shared/lib/dates"
 import { Button } from "@/shared/ui/Button"
 import { useProjects, saveProjectWithCourses } from "../services"
 import { RepositoryFeedback } from "@/shared/ui/RepositoryFeedback"
@@ -16,6 +16,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
   const [linkBusy, setLinkBusy] = useState(false)
   const repository = useProjects()
   const projects = repository.rows
+  const [status, setStatus] = useState("")
   const [query, setQuery] = useState("")
   const [selectedProject, setSelectedProject] = useState<(typeof projectData)[number] | null>(null)
   const [managementMode, setManagementMode] = useState<"edit" | "courses" | null>(null)
@@ -29,6 +30,10 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
     const form = new FormData(event.currentTarget as HTMLFormElement)
     const start = String(form.get("start"))
     const end = String(form.get("end"))
+    if (!validDateRange(start, end)) {
+      setLinkError("Informe um período válido para o projeto.")
+      return
+    }
     const formatDate = (value: string) =>
       value
         ? new Intl.DateTimeFormat("pt-BR", {
@@ -67,10 +72,10 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
     setSelectedProject(saved)
   }
 
-  const filteredProjects = projects.filter((project) =>
-    `${project.name} ${project.description} ${project.status}`
-      .toLocaleLowerCase("pt-BR")
-      .includes(query.toLocaleLowerCase("pt-BR")),
+  const filteredProjects = projects.filter(
+    (project) =>
+      (!status || project.status === status) &&
+      project.name.toLocaleLowerCase("pt-BR").includes(query.trim().toLocaleLowerCase("pt-BR")),
   )
 
   return (
@@ -267,12 +272,12 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
 
       {selectedProject && (
         <ModalFrame label="Gerenciar projeto" onClose={() => setSelectedProject(null)}>
-          {linkError && (
-            <p role="alert" className="sr-only">
-              {linkError}
-            </p>
-          )}
           <section className="max-h-[90vh] w-full max-w-4xl animate-reveal overflow-y-auto rounded-3xl bg-brand-orange p-6 text-white shadow-2xl sm:p-8">
+            {(linkError || repository.error) && (
+              <p role="alert" className="rounded-xl bg-white p-3 text-red-800">
+                {linkError || repository.error}
+              </p>
+            )}
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
               <div>
                 <div className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-orange">
@@ -304,6 +309,15 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                 <div className="mt-2 text-xs font-bold">{selectedProject.people} alunos</div>
               </div>
             </div>
+            {readOnly && (
+              <p className="mt-4 text-sm">
+                Cursos vinculados:{" "}
+                {courseData
+                  .filter((c) => c.projectId === selectedProject.id)
+                  .map((c) => c.title)
+                  .join(", ") || "Nenhum"}
+              </p>
+            )}
             {!readOnly && (
               <div className="mt-5 flex flex-wrap gap-3">
                 <button
@@ -332,6 +346,11 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                   const form = new FormData(event.currentTarget)
                   const start = String(form.get("start"))
                   const end = String(form.get("end"))
+                  if (!validDateRange(start, end)) {
+                    setLinkError("Informe um período válido para o projeto.")
+                    return
+                  }
+                  setLinkError("")
                   const updated = {
                     ...selectedProject,
                     name: String(form.get("name")),
@@ -355,6 +374,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                   </span>
                   <input
                     name="name"
+                    required
                     defaultValue={selectedProject.name}
                     className="compact-input text-ink"
                   />
@@ -363,6 +383,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                   <span className="mb-2 block text-xs font-bold text-white/70">Responsável</span>
                   <input
                     name="responsible"
+                    required
                     defaultValue={selectedProject.responsible}
                     className="compact-input text-ink"
                   />
@@ -372,6 +393,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                     <span className="mb-2 block text-xs font-bold text-white/70">Data inicial</span>
                     <input
                       name="start"
+                      required
                       type="date"
                       defaultValue={selectedProject.start}
                       className="compact-input text-ink"
@@ -381,6 +403,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                     <span className="mb-2 block text-xs font-bold text-white/70">Data final</span>
                     <input
                       name="end"
+                      required
                       type="date"
                       defaultValue={selectedProject.end}
                       className="compact-input text-ink"
@@ -391,6 +414,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                   <span className="mb-2 block text-xs font-bold text-white/70">Descrição</span>
                   <textarea
                     name="description"
+                    required
                     defaultValue={selectedProject.description}
                     className="form-textarea text-ink"
                   />
@@ -494,7 +518,18 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
               {filteredProjects.length} projetos encontrados
             </p>
           </div>
-          <div className="relative sm:ml-auto">
+          <select
+            aria-label="Filtrar por situação"
+            className="compact-input sm:ml-auto"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <option value="">Todas as situações</option>
+            {["Planejado", "Em andamento", "Concluído"].map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+          <div className="relative">
             <Icon
               name="search"
               className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -546,6 +581,7 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
               >
                 {project.status}
               </span>
+              <p className="mt-2 text-xs text-muted">{project.responsible}</p>
               <h3 className="mt-3 text-base font-extrabold">{project.name}</h3>
               <p className="mt-2 min-h-10 text-xs leading-5 text-muted">{project.description}</p>
               <div className="mt-5 flex items-center gap-2 border-y border-slate-100 py-4 text-xs font-semibold text-muted">
@@ -563,10 +599,14 @@ export function Projetos({ readOnly = false }: { readOnly?: boolean }) {
                 </span>
               </div>
               <button
-                onClick={() => setSelectedProject(project)}
+                onClick={() => {
+                  setSelectedProject(project)
+                  setManagementMode(null)
+                  setLinkError("")
+                }}
                 className="mt-5 flex w-full items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-xs font-extrabold transition group-hover:bg-ink group-hover:text-white"
               >
-                Gerenciar projeto
+                {readOnly ? "Consultar projeto" : "Gerenciar projeto"}
                 <Icon name="arrow" className="size-4" />
               </button>
             </article>

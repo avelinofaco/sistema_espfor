@@ -1,31 +1,22 @@
 import { can } from "@/app/router/permissions"
-import { transactDemo } from "@/mocks/legacyData"
-import { updateDemo, saveRoster } from "@/mocks/commands"
-import { insertDemo, writeDemo, nextDemoId } from "@/mocks/commands"
+import { nextDemoId } from "@/mocks/commands"
+import { availableEnrollments, assignClassStudents } from "../services"
 import { FormEvent, useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { PageHeading } from "@/shared/ui/PageHeading"
-import {
-  classData,
-  courseData,
-  mockClassRosters,
-  mockEnrollmentRequests,
-  studentData,
-} from "@/mocks/legacyData"
-import { Profile, StudentRecord } from "@/shared/types"
-import { studentRosterEntry } from "@/features/overview/legacyHelpers"
+import { classData, courseData, mockClassRosters, studentData } from "@/mocks/legacyData"
+import { Profile } from "@/shared/types"
 
 export function Turmas({ profile }: { profile: Profile }) {
-  const [classes, setClasses] = useState(() => [...classData])
+  const classes = classData
+  const [error, setError] = useState("")
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [attendanceMode, setAttendanceMode] = useState(false)
   const [attendance, setAttendance] = useState<Record<string, boolean>>(
     Object.fromEntries(studentData.map(([name]) => [name, true])),
   )
-  const [rosters, setRosters] = useState<Record<number, StudentRecord[]>>(() => ({
-    ...mockClassRosters,
-  }))
+  const rosters = mockClassRosters
   const [studentToAdd, setStudentToAdd] = useState("")
 
   const [newClassCourse, setNewClassCourse] = useState("")
@@ -47,49 +38,45 @@ export function Turmas({ profile }: { profile: Profile }) {
       : classes.filter((item) => item.course === courseFilter)
   const canCreate = can("class.write", profile)
 
+  const newStudents = newClassCourse ? availableEnrollments(newClassCourse) : []
+  const selectedCourseId =
+    selectedClass?.courseId ?? courseData.find((c) => c.title === selectedClass?.course)?.id
+  const candidates = selectedCourseId ? availableEnrollments(selectedCourseId) : []
+
   function submit(event: FormEvent) {
     if (!can("class.write", profile)) return
     event.preventDefault()
     const form = new FormData(event.currentTarget as HTMLFormElement)
-    const course = String(form.get("course"))
+    setError("")
+    const course = courseData.find((c) => c.id === form.get("course"))
+    if (
+      !course ||
+      !form.getAll("days").length ||
+      String(form.get("endTime")) <= String(form.get("startTime"))
+    ) {
+      setError("Informe o curso, os dias e um horário final posterior ao inicial.")
+      return
+    }
     const limit = Number(form.get("limit"))
-    const alreadyAssigned = new Set(
-      classData
-        .filter((item) => item.course === course)
-        .flatMap((item) => (mockClassRosters[item.id] ?? []).map(([name]) => name)),
-    )
-    const approvedStudents = mockEnrollmentRequests
-      .filter(
-        (request) =>
-          request.course === course &&
-          request.status === "Aprovada" &&
-          !alreadyAssigned.has(request.student),
-      )
-      .slice(0, limit)
-      .map((request): StudentRecord => [
-        request.student,
-        `ESP.${request.id}`,
-        request.userId ?? `demo-${request.id}@espfor.demo`,
-      ])
     const newClass = {
       id: nextDemoId(),
       capacity: limit,
-      courseId: courseData.find((item) => item.title === course)?.id,
+      courseId: course.id,
       name: String(form.get("name")),
-      course,
+      course: course.title,
       schedule: `${form.getAll("days").join(" e ")} · ${String(form.get("startTime"))}–${String(form.get("endTime"))}`,
-      students: approvedStudents.length,
+      students: 0,
       room: String(form.get("room")),
       start: String(form.get("startDate")),
       end: String(form.get("endDate")),
     }
-    transactDemo((draft) => {
-      draft.classData.unshift(newClass)
-      draft.mockClassRosters[newClass.id] = approvedStudents
-    })
-    setClasses((current) => [...current, newClass])
-    setRosters((current) => ({ ...current, [newClass.id]: approvedStudents }))
-    setSelectedId(null)
+    try {
+      assignClassStudents(profile, newClass, form.getAll("students").map(Number))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+      return
+    }
+    setSelectedId(newClass.id)
     setNewClassCourse("")
     setShowForm(false)
   }
@@ -129,6 +116,11 @@ export function Turmas({ profile }: { profile: Profile }) {
         }
       />
 
+      {error && (
+        <p role="alert" className="mt-4 text-red-800">
+          {error}
+        </p>
+      )}
       {showForm && (
         <form
           onSubmit={submit}
@@ -164,7 +156,9 @@ export function Turmas({ profile }: { profile: Profile }) {
               >
                 <option value="">Selecione o curso</option>
                 {courseData.map((course) => (
-                  <option key={course.title}>{course.title}</option>
+                  <option key={course.id} value={course.id}>
+                    {course.title}
+                  </option>
                 ))}
               </select>
             </label>
@@ -239,26 +233,16 @@ export function Turmas({ profile }: { profile: Profile }) {
           </div>
           {newClassCourse && (
             <div className="mt-5 rounded-2xl bg-blue-soft p-4 text-xs text-ink/70">
-              <strong className="text-brand-blue">
-                Alunos aprovados disponíveis em {newClassCourse}:
-              </strong>{" "}
-              {mockEnrollmentRequests
-                .filter(
-                  (request) =>
-                    request.course === newClassCourse &&
-                    request.status === "Aprovada" &&
-                    !new Set(
-                      classData
-                        .filter((item) => item.course === newClassCourse)
-                        .flatMap((item) => (mockClassRosters[item.id] ?? []).map(([name]) => name)),
-                    ).has(request.student),
-                )
-                .map((request) => request.student)
-                .join(", ") || "Nenhum aluno aguardando alocação."}
-              <p className="mt-2 text-xs text-muted">
-                Defina o limite de vagas. Se houver menos alunos, a turma começará com os
-                disponíveis; os excedentes ficarão para a próxima turma.
-              </p>
+              <fieldset key={newClassCourse}>
+                <legend className="font-bold">Alunos com inscrição aprovada</legend>
+                {newStudents.length === 0 && <p>Nenhum aluno aguardando alocação.</p>}
+                {newStudents.map((request) => (
+                  <label className="mt-2 flex items-center gap-2" key={request.id}>
+                    <input name="students" type="checkbox" value={request.id} />
+                    {request.student}
+                  </label>
+                ))}
+              </fieldset>
             </div>
           )}
           <div className="mt-6 flex justify-end gap-3">
@@ -327,7 +311,8 @@ export function Turmas({ profile }: { profile: Profile }) {
                 <div className="mt-3 flex items-center gap-3 text-xs font-bold text-ink/65">
                   <span className="flex items-center gap-1">
                     <Icon name="students" className="size-3.5" />
-                    {item.students}
+                    {item.students} alunos ·{" "}
+                    {Math.max(0, (item.capacity ?? item.students) - item.students)} vagas restantes
                   </span>
                   <span className="flex items-center gap-1">
                     <Icon name="clock" className="size-3.5" />
@@ -407,61 +392,26 @@ export function Turmas({ profile }: { profile: Profile }) {
                         onChange={(event) => setStudentToAdd(event.target.value)}
                       >
                         <option value="">Selecione</option>
-                        {mockEnrollmentRequests
-                          .filter(
-                            (request) =>
-                              request.status === "Aprovada" &&
-                              (request.courseId
-                                ? request.courseId === selectedClass.courseId
-                                : request.course === selectedClass.course) &&
-                              !selectedRoster.some(
-                                ([, enrollment]) => enrollment === `ESP.${request.id}`,
-                              ),
-                          )
-                          .map((request) => (
-                            <option value={request.id} key={request.id}>
-                              {request.student}
-                            </option>
-                          ))}
+                        {candidates.map((request) => (
+                          <option value={request.id} key={request.id}>
+                            {request.student}
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <button
+                      disabled={
+                        !studentToAdd ||
+                        selectedRoster.length >= (selectedClass.capacity ?? selectedClass.students)
+                      }
                       onClick={() => {
-                        if (
-                          !canCreate ||
-                          selectedRoster.length >=
-                            (selectedClass.capacity ?? selectedClass.students)
-                        )
-                          return
-                        const request = mockEnrollmentRequests.find(
-                          (row) =>
-                            String(row.id) === studentToAdd &&
-                            row.status === "Aprovada" &&
-                            (row.courseId
-                              ? row.courseId === selectedClass.courseId
-                              : row.course === selectedClass.course),
-                        )
-                        if (!request) return
-                        const student: StudentRecord = [
-                          request.student,
-                          `ESP.${request.id}`,
-                          request.userId ?? `demo-${request.id}@espfor.demo`,
-                        ]
-                        if (selectedRoster.some(([, enrollment]) => enrollment === student[1]))
-                          return
-                        saveRoster(selectedClass.id, [...selectedRoster, student])
-                        setRosters((current) => ({
-                          ...current,
-                          [selectedClass.id]: [...selectedRoster, student],
-                        }))
-                        setClasses((current) =>
-                          current.map((item) =>
-                            item.id === selectedClass.id
-                              ? { ...item, students: item.students + 1 }
-                              : item,
-                          ),
-                        )
-                        setStudentToAdd("")
+                        try {
+                          assignClassStudents(profile, selectedClass.id, [Number(studentToAdd)])
+                          setError("")
+                          setStudentToAdd("")
+                        } catch (cause) {
+                          setError(cause instanceof Error ? cause.message : String(cause))
+                        }
                       }}
                       className="rounded-xl bg-brand-teal px-4 py-3 text-xs font-extrabold text-white"
                     >

@@ -11,9 +11,11 @@ import {
   mockMaterials,
   projectData,
   roleOverview,
+  mockRegistrationRequests,
   studentData,
 } from "@/mocks/legacyData"
 import { DashboardView, IconName, SessionUser } from "@/shared/types"
+import { visibleRegistrationRequests } from "@/features/users/registrationReview"
 import { currentDate, formatLectureDate } from "@/features/overview/legacyHelpers"
 
 export function VisaoGeralPerfil({
@@ -40,6 +42,27 @@ export function VisaoGeralPerfil({
       ),
   ).length
 
+  const pendingCount =
+    user.profile === "Coordenador"
+      ? visibleRegistrationRequests(user.profile, mockRegistrationRequests).filter(
+          (row) => row.status === "Pendente",
+        ).length
+      : 0
+  const studentEmails = new Set(
+    [
+      ...studentData.map((row) => row[2]),
+      ...mockRegistrationRequests
+        .filter((row) => row.profile === "Aluno" && row.status === "Aprovado")
+        .map((row) => row.email),
+    ].map((email) => email.trim().toLowerCase()),
+  )
+  const coordinatorStats: [number, string, IconName, string, DashboardView][] = [
+    [projectData.length, "Projetos", "folder", "orange", "projects"],
+    [courseData.length, "Cursos", "book", "teal", "courses"],
+    [classData.length, "Turmas", "users", "blue", "classes"],
+    [studentEmails.size, "Alunos", "students", "teal", "students"],
+    [pendingCount, "Cadastros pendentes", "user", "orange", "students"],
+  ]
   const content =
     user.profile === "Facilitador"
       ? {
@@ -65,7 +88,19 @@ export function VisaoGeralPerfil({
             ],
           ] as [string, string, IconName, string][],
         }
-      : baseContent
+      : user.profile === "Coordenador"
+        ? {
+            ...baseContent,
+            stats: coordinatorStats.map(
+              ([count, label, icon, color]): [string, string, IconName, string] => [
+                String(count),
+                label,
+                icon,
+                color,
+              ],
+            ),
+          }
+        : baseContent
 
   const [selectedMetric, setSelectedMetric] = useState<string | null>(null)
   const [professionFilter, setProfessionFilter] = useState("Todas")
@@ -74,7 +109,7 @@ export function VisaoGeralPerfil({
     <div className="mx-auto max-w-7xl">
       <PageHeading
         eyebrow={currentDate()}
-        title={`Olá, ${user.name}!`}
+        title={user.profile === "Coordenador" ? "Visão geral da coordenação" : `Olá, ${user.name}!`}
         description={content.message}
         action={<span className="badge badge-teal">{user.profile}</span>}
       />
@@ -109,7 +144,13 @@ export function VisaoGeralPerfil({
           ) ? (
             <button
               key={label}
-              onClick={() => setSelectedMetric(label)}
+              onClick={() => {
+                const metric =
+                  user.profile === "Coordenador" &&
+                  coordinatorStats.find((item) => item[1] === label)
+                if (metric) onNavigate(metric[4])
+                else setSelectedMetric(label)
+              }}
               className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition hover:-translate-y-0.5 hover:border-brand-teal/30 hover:shadow-lg"
             >
               {inner}
@@ -125,6 +166,14 @@ export function VisaoGeralPerfil({
         })}
       </section>
 
+      {user.profile === "Coordenador" &&
+        !projectData.length &&
+        !courseData.length &&
+        !classData.length && (
+          <p className="mt-6 text-sm text-muted">
+            Ainda não há projetos, cursos ou turmas cadastrados.
+          </p>
+        )}
       {user.profile === "Facilitador" && (
         <section className="mt-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-7">
           <div className="flex items-center justify-between">
@@ -494,7 +543,11 @@ export function VisaoGeralPerfil({
             Próxima ação
           </div>
           <p className="mt-2 text-xs leading-5 text-white/55">
-            Há uma atividade importante aguardando sua atenção no portal.
+            {user.profile === "Coordenador"
+              ? pendingCount
+                ? "Consulte os cadastros que aguardam análise."
+                : "Nenhum cadastro aguardando análise."
+              : "Há uma atividade importante aguardando sua atenção no portal."}
           </p>
           {user.profile !== "Facilitador" ? (
             <button
@@ -571,14 +624,17 @@ export function VisaoGeralPerfil({
                 <div className="flex gap-3">
                   <span className="mt-1 size-2 rounded-full bg-brand-orange" />
                   <div>
-                    <div className="text-xs font-bold">4 cadastros para validar</div>
+                    <div className="text-xs font-bold">{pendingCount} cadastros para validar</div>
                     <div className="mt-1 text-xs text-muted">Alunos, professores e convidados</div>
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="mt-1 size-2 rounded-full bg-brand-teal" />
                   <div>
-                    <div className="text-xs font-bold">2 projetos em planejamento</div>
+                    <div className="text-xs font-bold">
+                      {projectData.filter((row) => row.status === "Planejado").length} projetos em
+                      planejamento
+                    </div>
                     <div className="mt-1 text-xs text-muted">Aguardando definição de cursos</div>
                   </div>
                 </div>

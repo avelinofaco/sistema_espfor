@@ -114,6 +114,7 @@ export type CourseStatus = "Ativo" | "Concluído" | "Planejamento"
 export type CourseType = "Projeto" | "Avulso"
 
 export type Course = {
+  enrollmentPeriod?: CourseEnrollmentPeriod
   id: string
   description?: string
   projectId: string | null

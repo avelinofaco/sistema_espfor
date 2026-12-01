@@ -1,3 +1,4 @@
+import { OperationalReports } from "./OperationalReports"
 import { ModalFrame } from "@/shared/ui/ModalFrame"
 import { nextDemoId } from "@/mocks/commands"
 import { FormEvent, useState } from "react"
@@ -28,6 +29,22 @@ import {
 import { ReportData } from "./ReportData"
 import { AdminReportPreview } from "./AdminReportPreview"
 export function ReportsPage({ profile }: { profile: Profile }) {
+  const [previous, setPrevious] = useState(false)
+  if (profile !== "Administrador" && !previous)
+    return <OperationalReports profile={profile} onShowPrevious={() => setPrevious(true)} />
+  return (
+    <>
+      {profile !== "Administrador" && (
+        <button className="secondary-button mb-4" onClick={() => setPrevious(false)}>
+          Voltar aos relatórios acadêmicos
+        </button>
+      )}
+      <PreviousReports profile={profile} />
+    </>
+  )
+}
+
+function PreviousReports({ profile }: { profile: Profile }) {
   const [reports, setReports] = useState([
     { id: 1, name: "Inscrições por curso", date: "27 ago 2024", format: "PDF" },
     {

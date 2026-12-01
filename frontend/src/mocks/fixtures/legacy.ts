@@ -200,6 +200,14 @@ export const mockEnrollmentPeriods: Record<string, CourseEnrollmentPeriod> = {
 
 export const mockEnrollmentRequests: EnrollmentRequest[] = [
   {
+    id: 4,
+    student: "Ana Beatriz Lima",
+    course: "Saúde Mental no Trabalho",
+    courseId: "course-saude-mental",
+    requested: "2024-10-01",
+    status: "Aprovada",
+  },
+  {
     id: 1,
     student: "Ana Beatriz Lima",
     course: "Vigilância em Saúde e Atenção Primária",

@@ -4,13 +4,14 @@ import { FormEvent, useState } from "react"
 import { AttendanceQr } from "@/features/attendance/components/AttendanceQr"
 import { Icon } from "@/shared/ui/Icon"
 import { PageHeading } from "@/shared/ui/PageHeading"
-import { classData, courseData, systemState } from "@/mocks/legacyData"
+import { classData, courseData, mockClassRosters, systemState } from "@/mocks/legacyData"
 import { AttendanceForm } from "@/shared/types"
 
 export function FrequenciaProfessor() {
   const [course, setCourse] = useState(courseData[0]?.title ?? "")
   const availableClasses = classData.filter((item) => item.course === course)
   const [className, setClassName] = useState(availableClasses[0]?.name ?? "")
+  const selectedClass = availableClasses.find((row) => row.name === className)
   const [form, setForm] = useState<AttendanceForm | null>(() => systemState.activeAttendanceForm)
   const [fullScreen, setFullScreen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -112,6 +113,21 @@ export function FrequenciaProfessor() {
                   ))}
               </select>
             </label>
+            {selectedClass && (
+              <details className="rounded-xl bg-slate-50 p-3 text-sm">
+                <summary className="cursor-pointer font-bold">Consultar turma</summary>
+                <p className="my-2">
+                  {selectedClass.room} · {selectedClass.schedule} · {selectedClass.start} a{" "}
+                  {selectedClass.end}
+                </p>
+                <p>{selectedClass.students} alunos</p>
+                <ul>
+                  {(mockClassRosters[selectedClass.id] ?? []).map(([name, id]) => (
+                    <li key={id}>{name}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <label>
               <span className="field-label">Data da aula</span>
               <input
