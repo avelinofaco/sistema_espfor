@@ -2,6 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { createMockRepository } from "../src/mocks/repositories/repository.ts"
 import { canView, canManage, dashboardPath } from "../src/app/router/permissions.ts"
+import { buildRegistration, registrationOptions } from "../src/features/auth/registration.ts"
+
 function fixture() {
   const data = new Map()
   const storage = {
@@ -282,4 +284,133 @@ test("AUTH-01: sessão usa ID, revalida autorização e logout limpa", () => {
   storage.setItem(sessionKey, "{invalid")
 
   assert.equal(restoreSession(storage, resolve), null)
+})
+
+const registrationItems = [
+  { id: "u", category: "healthUnits", name: "Unidade", active: true },
+  { id: "s", category: "sectors", name: "Setor", active: true },
+  { id: "p", category: "professions", name: "Enfermagem", active: true },
+  { id: "off", category: "professions", name: "Inativa", active: false },
+  { id: "a", category: "assessmentTypes", name: "Prova", active: true },
+]
+
+const registrationInput = {
+  name: " Pessoa Teste ",
+  email: " TESTE@example.test ",
+  cpf: "987.654.321-00",
+  profile: "Aluno",
+  unitId: "u",
+  professionId: "p",
+  password: "demo",
+  confirmation: "demo",
+}
+
+test("AUTH-02: três perfis públicos geram solicitações pendentes sem senha", () => {
+  for (const profile of ["Aluno", "Professor", "Facilitador"]) {
+    const row = buildRegistration({ ...registrationInput, profile }, [], registrationItems, 42)
+
+    assert.equal(row.profile, profile)
+    assert.equal(row.status, "Pendente")
+    assert.equal(row.email, "teste@example.test")
+    assert.equal(row.cpf, "98765432100")
+    assert.equal(row.name, "Pessoa Teste")
+    assert.equal("password" in row, false)
+
+    assert.throws(
+      () => authenticateIdentity(buildAccounts([row], []), row.email, "demo"),
+      /em análise/,
+    )
+  }
+})
+
+test("AUTH-02: perfis institucionais e campos inválidos não passam", () => {
+  for (const profile of ["Administrador", "Coordenador", "Secretária", "Outro"]) {
+    assert.throws(
+      () => buildRegistration({ ...registrationInput, profile }, [], registrationItems, 42),
+      /perfil permitido/,
+    )
+  }
+
+  for (const changes of [
+    { name: " " },
+    { email: "x" },
+    { cpf: "123" },
+    { password: " " },
+    { confirmation: "outra" },
+  ]) {
+    assert.throws(() =>
+      buildRegistration({ ...registrationInput, ...changes }, [], registrationItems, 42),
+    )
+  }
+})
+
+test("AUTH-02: detecta e-mail, alias e CPF duplicados na AUTH-01", () => {
+  const row = buildRegistration(registrationInput, [], registrationItems, 42)
+  const accounts = buildAccounts([row], initialManagers)
+
+  for (const email of ["TESTE@example.test", "facilitador@espfor.demo", initialManagers[0].email]) {
+    assert.throws(
+      () =>
+        buildRegistration(
+          { ...registrationInput, email, cpf: "98765432101" },
+          accounts,
+          registrationItems,
+          43,
+        ),
+      /e-mail já possui/,
+    )
+  }
+
+  assert.throws(
+    () =>
+      buildRegistration(
+        { ...registrationInput, email: "outro@example.test", cpf: "98765432100" },
+        accounts,
+        registrationItems,
+        43,
+      ),
+    /CPF já possui/,
+  )
+})
+
+test("AUTH-02: opções ativas da ADM-03 e categoria condicional", () => {
+  const options = registrationOptions(registrationItems)
+
+  assert.deepEqual(
+    options.units.map((item) => item.id),
+    ["u", "s"],
+  )
+
+  assert.deepEqual(
+    options.professions.map((item) => item.id),
+    ["p"],
+  )
+
+  assert.throws(
+    () => buildRegistration({ ...registrationInput, unitId: "a" }, [], registrationItems, 42),
+    /unidade ou setor/,
+  )
+
+  assert.throws(
+    () =>
+      buildRegistration({ ...registrationInput, professionId: "off" }, [], registrationItems, 42),
+    /categoria profissional/,
+  )
+
+  assert.throws(
+    () =>
+      buildRegistration(
+        { ...registrationInput, profile: "Professor", professionId: "" },
+        [],
+        registrationItems,
+        42,
+      ),
+    /categoria profissional/,
+  )
+
+  assert.equal(
+    buildRegistration({ ...registrationInput, professionId: "" }, [], registrationItems, 42)
+      .profession,
+    "Não se aplica",
+  )
 })

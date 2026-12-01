@@ -82,7 +82,7 @@ export function StudentsPage({ profile }: { profile: Profile }) {
                 onChange={(event) =>
                   setSelectedIds(event.target.checked ? new Set(pendingIds) : new Set())
                 }
-                className="size-4 accent-[var(--color-brand-teal)]"
+                className="size-4 accent-brand-teal"
               />
               Marcar todos pendentes
             </label>
@@ -122,7 +122,7 @@ export function StudentsPage({ profile }: { profile: Profile }) {
                         return next
                       })
                     }
-                    className="mt-0.5 size-4 accent-[var(--color-brand-teal)]"
+                    className="mt-0.5 size-4 accent-brand-teal"
                   />
                 )}
                 <div className="text-xs leading-5 text-muted">

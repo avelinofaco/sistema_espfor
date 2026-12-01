@@ -191,7 +191,7 @@ export function AdminUserManagementPage() {
               aria-label="Usuários do sistema"
               tabIndex={0}
             >
-              <table className="w-full min-w-[700px] table-fixed text-left text-sm">
+              <table className="w-full min-w-175 table-fixed text-left text-sm">
                 <caption className="sr-only">Usuários do sistema</caption>
                 <colgroup>
                   <col className="w-[23%]" />
@@ -216,7 +216,7 @@ export function AdminUserManagementPage() {
                       className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70"
                     >
                       {columns.map((column) => (
-                        <td key={column.key} className="break-words px-5 py-4">
+                        <td key={column.key} className="wrap-break-word px-5 py-4">
                           {column.render(account)}
                         </td>
                       ))}

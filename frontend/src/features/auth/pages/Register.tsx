@@ -1,383 +1,275 @@
-import { insertDemo, nextDemoId } from "@/mocks/commands"
-import { FormEvent, useState } from "react"
+import { useState, useSyncExternalStore, type FormEvent } from "react"
+import { getDemoRevision, subscribeDemo } from "@/mocks/legacyData"
 import { Brand } from "@/shared/ui/Brand"
 import { Icon } from "@/shared/ui/Icon"
-import { mockRegistrationRequests, profiles } from "@/mocks/legacyData"
-import { Profile } from "@/shared/types"
+import type { RegistrationRequest } from "@/shared/types"
+import { publicProfiles } from "../registration"
+import { getRegistrationOptions, submitPublicRegistration } from "../services"
 
 export function Register({ onBack }: { onBack: () => void }) {
-  const [profile, setProfile] = useState<Profile>("Aluno")
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
+  const [profile, setProfile] = useState<string>("Aluno")
   const [showPassword, setShowPassword] = useState(false)
-  const [completed, setCompleted] = useState(false)
+  const [completed, setCompleted] = useState<RegistrationRequest | null>(null)
   const [error, setError] = useState("")
-  const isStudent = profile === "Aluno"
+  const { units, professions } = getRegistrationOptions()
+  const needsProfession = profile !== "Aluno"
+  const unavailable = units.length === 0 || (needsProfession && professions.length === 0)
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!["Aluno", "Professor", "Facilitador"].includes(profile)) return
-    const form = new FormData(event.currentTarget as HTMLFormElement)
-    const email = String(form.get("email")).trim().toLowerCase()
-    if (mockRegistrationRequests.some((row) => row.email.toLowerCase() === email)) {
-      setError("Este e-mail já possui cadastro.")
-      return
+    setError("")
+    const form = new FormData(event.currentTarget)
+    const field = (name: string) => String(form.get(name) ?? "")
+    try {
+      const request = submitPublicRegistration({
+        profile: field("profile"),
+        name: field("fullName"),
+        cpf: field("cpf"),
+        email: field("email"),
+        unitId: field("unit"),
+        professionId: field("profession"),
+        password: field("password"),
+        confirmation: field("confirmation"),
+      })
+      setCompleted(request)
+      window.scrollTo({ top: 0 })
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Não foi possível enviar o cadastro. Tente novamente.",
+      )
     }
-    insertDemo("mockRegistrationRequests", {
-      id: nextDemoId(),
-      name: String(form.get("fullName")),
-      email,
-      cpf: String(form.get("cpf")),
-      profession: isStudent ? String(form.get("profession")) : String(form.get("role")),
-      profile,
-      unit: isStudent ? "Instituição de ensino informada" : String(form.get("unit")),
-      role: isStudent ? "Aluno" : String(form.get("role")),
-      status: "Pendente",
-    })
-    setCompleted(true)
-    window.scrollTo({ top: 0, behavior: "smooth" })
-  }
-
-  if (completed) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas px-6 py-12">
-        <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-card sm:p-12">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-teal-soft text-brand-teal">
-            <Icon name="check" className="size-8" />
-          </div>
-          <div className="mt-6 text-xs font-extrabold uppercase tracking-[0.16em] text-brand-teal">
-            Solicitação recebida
-          </div>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-[-0.02em]">Cadastro enviado!</h1>
-          <p className="mt-4 text-sm leading-7 text-muted">
-            {`Seu cadastro de ${profile.toLowerCase()} seguirá para validação da Coordenação. Você receberá um retorno no e-mail informado.`}
-          </p>
-          <button onClick={onBack} className="primary-button mt-8">
-            Voltar para o login
-            <Icon name="arrow" className="size-5" />
-          </button>
-        </div>
-      </main>
-    )
   }
 
   return (
-    <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-[22rem_1fr]">
-      <aside className="relative overflow-hidden bg-brand-orange p-7 text-white sm:p-10 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:p-10">
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="pattern-grid absolute inset-0 opacity-15" />
-          <div className="absolute -bottom-24 -right-24 size-72 rounded-full bg-[#f3e5ce]/30" />
-          <div className="absolute -bottom-8 -right-10 size-40 rounded-full bg-brand-teal/90" />
+    <main className="min-h-screen bg-white lg:grid lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)]">
+      <aside className="relative flex min-h-52 overflow-hidden bg-ink p-7 text-white sm:p-10 lg:min-h-screen lg:p-14">
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+          <div className="absolute -left-28 bottom-12 size-80 rounded-full border-[3rem] border-white/5" />
+          <div className="absolute -bottom-60 -right-24 size-96 rounded-full border-[3rem] border-brand-orange/90" />
+          <div className="pattern-grid absolute inset-0 opacity-20" />
         </div>
-        <div className="relative z-10 flex h-full flex-col">
-          <div className="[&_*]:text-white">
+        <div className="relative z-10 flex w-full flex-col">
+          <div className="**:text-white">
             <Brand />
           </div>
-          <div className="my-12 lg:my-auto">
-            <div className="text-xs font-extrabold uppercase tracking-[0.17em] text-[#f3e5ce]">
-              Novo acesso
-            </div>
-            <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-[-0.02em]">
-              Faça parte da nossa comunidade de aprendizagem.
+          <div className="my-auto max-w-lg py-8 lg:py-16">
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl xl:text-5xl">
+              Conhecimento para <span className="text-[#65d2c7]">cuidar de Fortaleza.</span>
             </h1>
-            <p className="mt-4 text-sm leading-6 text-white/60">
-              Um único cadastro para acessar sua jornada na Escola de Saúde Pública de Fortaleza.
+            <p className="mt-4 text-sm leading-6 text-white/75">
+              Educação que transforma a saúde pública.
             </p>
-            <div className="mt-8 hidden space-y-4 lg:block">
-              {["Escolha seu perfil", "Preencha seus dados", "Acesse o portal"].map(
-                (step, index) => (
-                  <div key={step} className="flex items-center gap-3">
-                    <span
-                      className={`flex size-7 items-center justify-center rounded-full text-xs font-extrabold ${
-                        index === 0 ? "bg-brand-teal text-white" : "bg-white/10 text-white/50"
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
-                    <span
-                      className={`text-xs font-bold ${
-                        index === 0 ? "text-white" : "text-white/45"
-                      }`}
-                    >
-                      {step}
-                    </span>
-                  </div>
-                ),
-              )}
-            </div>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="relative z-10 flex items-center gap-2 self-start text-xs font-bold text-white/60 transition hover:text-white"
-          >
-            <Icon name="arrow" className="size-4 rotate-180" />
-            Voltar para o login
-          </button>
         </div>
       </aside>
-
-      <section className="px-5 py-10 sm:px-8 lg:px-12 lg:py-14 xl:px-20">
-        <div className="mx-auto max-w-4xl">
-          <div>
-            <div className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-teal">
-              Crie sua conta
-            </div>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">
-              Qual é o seu perfil?
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-              Selecione a opção que melhor representa sua atuação. Os recursos do portal serão
-              personalizados para o perfil escolhido.
-            </p>
-          </div>
-
-          <form onSubmit={submit} className="mt-8">
-            {error && (
-              <p role="alert" className="text-sm text-red-800">
-                {error}
+      <section className="flex min-w-0 items-center justify-center px-6 py-10 sm:px-12 lg:py-14">
+        <div className="w-full max-w-2xl">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-teal">
+            Portal ESPFOR
+          </p>
+          {completed ? (
+            <div role="status" className="mt-6 rounded-2xl border border-slate-200 p-6 sm:p-8">
+              <span className="mb-4 flex size-12 items-center justify-center rounded-xl bg-teal-soft text-brand-teal">
+                <Icon name="check" className="size-6" />
+              </span>
+              <h2 className="text-3xl font-extrabold tracking-tight">Cadastro enviado!</h2>
+              <p className="mt-3 text-sm leading-6 text-muted">
+                Sua solicitação foi registrada e aguarda aprovação. Você só poderá acessar o portal
+                após a liberação do cadastro.
               </p>
-            )}
-            <fieldset>
-              <legend className="sr-only">Selecione seu perfil de acesso</legend>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                {profiles
-                  .filter((item) => ["Aluno", "Professor", "Facilitador"].includes(item.name))
-                  .map((item) => {
-                    const selected = profile === item.name
-                    return (
-                      <label
-                        key={item.name}
-                        className={`profile-option ${selected ? "profile-option-active" : ""}`}
-                      >
-                        <input
-                          type="radio"
-                          name="profile"
-                          value={item.name}
-                          checked={selected}
-                          onChange={() => setProfile(item.name)}
-                          className="sr-only"
-                        />
-                        <span
-                          className={`flex size-10 items-center justify-center rounded-xl ${
-                            selected ? "bg-brand-teal text-white" : "bg-slate-100 text-muted"
-                          }`}
-                        >
-                          <Icon name={item.icon} className="size-5" />
-                        </span>
-                        <span className="mt-3 block text-sm font-extrabold">{item.name}</span>
-                        <span className="mt-1 block text-xs leading-4 text-muted">
-                          {item.description}
-                        </span>
-                        {selected && (
-                          <span className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-teal-soft text-brand-teal">
-                            <Icon name="check" className="size-3" />
-                          </span>
-                        )}
-                      </label>
-                    )
-                  })}
-              </div>
-            </fieldset>
-
-            <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-card sm:p-8">
-              <div className="flex items-center gap-3 border-b border-slate-100 pb-5">
-                <span className="flex size-10 items-center justify-center rounded-xl bg-orange-soft text-brand-orange">
-                  <Icon name="user" className="size-5" />
-                </span>
+              <dl className="mt-5 space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
                 <div>
-                  <h3 className="text-base font-extrabold">Dados de acesso</h3>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Informe seus dados pessoais e de contato.
-                  </p>
+                  <dt className="font-bold">Protocolo</dt>
+                  <dd className="break-all">ESP-{completed.id}</dd>
                 </div>
-              </div>
-
-              <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                <label className="block sm:col-span-2">
-                  <span className="field-label">Nome completo</span>
-                  <span className="input-shell">
-                    <Icon name="user" className="size-5 text-muted" />
+                <div>
+                  <dt className="font-bold">Perfil solicitado</dt>
+                  <dd>
+                    {publicProfiles.find((option) => option.value === completed.profile)?.label}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-bold">Situação</dt>
+                  <dd>
+                    <span className="badge badge-orange">{completed.status}</span>
+                  </dd>
+                </div>
+              </dl>
+              <button type="button" onClick={onBack} className="primary-button mt-6">
+                Voltar ao login
+              </button>
+            </div>
+          ) : (
+            <>
+              <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                Crie sua conta
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-muted">
+                Preencha seus dados e aguarde a análise de acesso.
+              </p>
+              <form className="mt-7 space-y-5" onSubmit={submit} onChange={() => setError("")}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="min-w-0">
+                    <span className="field-label">Perfil *</span>
+                    <select
+                      name="profile"
+                      required
+                      className="standalone-input"
+                      value={profile}
+                      onChange={(event) => setProfile(event.target.value)}
+                    >
+                      {publicProfiles.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">Nome completo *</span>
                     <input
                       name="fullName"
                       required
-                      type="text"
-                      placeholder="Digite seu nome completo"
-                      className="form-input"
+                      autoComplete="name"
+                      className="standalone-input"
+                      placeholder="Digite seu nome"
                     />
-                  </span>
-                </label>
-
-                <label className="block">
-                  <span className="field-label">CPF</span>
-                  <span className="input-shell">
-                    <Icon name="document" className="size-5 text-muted" />
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">CPF *</span>
                     <input
                       name="cpf"
                       required
                       inputMode="numeric"
-                      pattern="[0-9]{11}"
-                      minLength={11}
-                      maxLength={11}
-                      placeholder="Somente os 11 dígitos"
-                      className="form-input"
+                      maxLength={14}
+                      className="standalone-input"
+                      placeholder="000.000.000-00"
+                      aria-describedby="cpf-hint"
                     />
-                  </span>
-                  <span className="mt-2 block text-xs text-muted">
-                    Informe exatamente 11 números, sem pontos ou traço.
-                  </span>
-                </label>
-
-                {isStudent && (
-                  <label className="block">
-                    <span className="field-label">Profissão</span>
-                    <select name="profession" required className="standalone-input">
-                      <option value="">Selecione sua profissão</option>
-                      <option>Médico</option>
-                      <option>Enfermeiro</option>
-                      <option>Odontólogo</option>
-                      <option>ACE — Agente Comunitário de Endemias</option>
-                      <option>ACS — Agente Comunitário de Saúde</option>
-                      <option>Técnico de enfermagem</option>
-                      <option>Outra profissão da saúde</option>
-                    </select>
+                    <span id="cpf-hint" className="mt-1 block text-xs text-muted">
+                      11 dígitos, com ou sem máscara.
+                    </span>
                   </label>
-                )}
-
-                <label className="block">
-                  <span className="field-label">
-                    {isStudent ? "E-mail institucional" : "E-mail profissional"}
-                  </span>
-                  <span className="input-shell">
-                    <Icon name="mail" className="size-5 text-muted" />
+                  <label className="min-w-0">
+                    <span className="field-label">E-mail *</span>
                     <input
                       name="email"
-                      required
                       type="email"
-                      placeholder={
-                        isStudent ? "nome@aluno.instituicao.edu.br" : "nome@instituicao.gov.br"
-                      }
-                      className="form-input"
-                    />
-                  </span>
-                  <span className="mt-2 block text-xs leading-4 text-muted">
-                    {isStudent
-                      ? "Utilize o e-mail fornecido pela sua instituição de ensino."
-                      : "Utilize o e-mail vinculado ao seu órgão ou instituição."}
-                  </span>
-                </label>
-
-                <label className="block">
-                  <span className="field-label">Senha</span>
-                  <span className="input-shell">
-                    <Icon name="lock" className="size-5 text-muted" />
-                    <input
                       required
-                      minLength={8}
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Mínimo de 8 caracteres"
-                      className="form-input"
+                      autoComplete="email"
+                      className="standalone-input"
+                      placeholder="nome@exemplo.com"
                     />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? "Ocultar senha" : "Exibir senha"}
-                      title={showPassword ? "Ocultar senha" : "Exibir senha"}
-                      onClick={() => setShowPassword((current) => !current)}
-                      className="rounded-lg p-1 text-muted transition hover:bg-slate-100 hover:text-ink"
-                    >
-                      <Icon name="eye" className="size-5" />
-                    </button>
-                  </span>
-                  <span className="mt-2 block text-xs leading-4 text-muted">
-                    Use letras maiúsculas, números e símbolos.
-                  </span>
-                </label>
-              </div>
-
-              {!isStudent && (
-                <div className="mt-8 animate-reveal border-t border-slate-100 pt-7">
-                  <div className="mb-5 flex items-start gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-soft text-brand-blue">
-                      <Icon name="building" className="size-5" />
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">Unidade de saúde / setor *</span>
+                    <select name="unit" required className="standalone-input" defaultValue="">
+                      <option value="">Selecione</option>
+                      <optgroup label="Unidades de saúde">
+                        {units
+                          .filter((item) => item.category === "healthUnits")
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                      <optgroup label="Setores">
+                        {units
+                          .filter((item) => item.category === "sectors")
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">
+                      Categoria profissional {needsProfession ? "*" : "(opcional)"}
                     </span>
-                    <div>
-                      <h3 className="text-base font-extrabold">Dados funcionais</h3>
-                      <p className="mt-1 text-xs leading-5 text-muted">
-                        Essas informações serão usadas pela gestão para validar sua solicitação de
-                        acesso.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="field-label">Lotação</span>
-                      <span className="input-shell">
-                        <Icon name="building" className="size-5 text-muted" />
-                        <input
-                          name="unit"
-                          required
-                          type="text"
-                          placeholder="Órgão, unidade ou instituição"
-                          className="form-input"
-                        />
-                      </span>
-                    </label>
-                    <label className="block">
-                      <span className="field-label">Cargo ou função</span>
-                      <span className="input-shell">
-                        <Icon name="user" className="size-5 text-muted" />
-                        <input
-                          name="role"
-                          required
-                          type="text"
-                          placeholder="Informe seu cargo atual"
-                          className="form-input"
-                        />
-                      </span>
-                    </label>
-                  </div>
+                    <select
+                      name="profession"
+                      required={needsProfession}
+                      className="standalone-input"
+                      defaultValue=""
+                    >
+                      <option value="">
+                        {needsProfession ? "Selecione" : "Não se aplica / selecione"}
+                      </option>
+                      {professions.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">Senha de demonstração *</span>
+                    <input
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      className="standalone-input"
+                      placeholder="Digite uma senha demo"
+                    />
+                  </label>
+                  <label className="min-w-0">
+                    <span className="field-label">Confirmar senha *</span>
+                    <input
+                      name="confirmation"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      className="standalone-input"
+                      placeholder="Repita a senha"
+                    />
+                  </label>
                 </div>
-              )}
-            </div>
-
-            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-brand-blue/15 bg-blue-soft p-4 sm:p-5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-blue">
-                <Icon name="lock" className="size-4" />
-              </span>
-              <div>
-                <div className="text-xs font-extrabold text-brand-blue">
-                  Controle de acesso por perfil
-                </div>
-                <p className="mt-1 text-xs leading-5 text-ink/65">
-                  As funcionalidades disponíveis dependem do perfil selecionado. Alunos podem
-                  acompanhar cursos, frequência e documentos, mas não têm permissão para cadastrar
-                  ou gerenciar cursos.
+                <label className="flex items-center gap-2 text-sm text-muted">
+                  <input
+                    type="checkbox"
+                    checked={showPassword}
+                    onChange={(event) => setShowPassword(event.target.checked)}
+                    className="size-4 accent-brand-teal"
+                  />{" "}
+                  Mostrar senhas
+                </label>
+                <p className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-muted">
+                  Ambiente de demonstração: não utilize uma senha real. A senha não será armazenada.
+                  Campos com * são obrigatórios.
                 </p>
-              </div>
-            </div>
-
-            <label className="mt-6 flex cursor-pointer items-start gap-3 text-xs leading-5 text-muted">
-              <input
-                required
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-[var(--color-brand-teal)]"
-              />
-              Declaro que as informações fornecidas são verdadeiras e concordo com os termos de uso
-              e a política de privacidade.
-            </label>
-
-            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={onBack}
-                className="h-14 rounded-2xl border border-slate-200 bg-white px-7 text-sm font-extrabold transition hover:border-slate-300 hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
-              <button type="submit" className="primary-button sm:w-auto">
-                {isStudent ? "Criar minha conta" : "Solicitar cadastro"}
-                <Icon name="arrow" className="size-5" />
-              </button>
-            </div>
-          </form>
+                {unavailable && (
+                  <p role="alert" className="rounded-xl bg-orange-soft p-3 text-sm text-ink">
+                    Não há opções ativas suficientes para este perfil. Solicite ao administrador a
+                    atualização das tabelas auxiliares.
+                  </p>
+                )}
+                {error && (
+                  <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={unavailable}
+                  className="primary-button disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Enviar cadastro <Icon name="arrow" className="size-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-full py-2 text-sm font-bold text-teal-dark underline"
+                >
+                  Voltar ao login
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </section>
     </main>
