@@ -28,6 +28,7 @@ import { ManagementReportsPage } from "@/features/reports/pages/ManagementReport
 import { StudentsPage } from "@/features/users/pages/StudentsPage"
 import { AdminUserManagementPage } from "@/features/users/pages/AdminUserManagementPage"
 import { SettingsPage } from "@/features/settings/pages/SettingsPage"
+import { AuxiliaryTablesPage } from "@/features/settings/pages/AuxiliaryTablesPage"
 import { SystemSettingsPage } from "@/features/settings/pages/SystemSettingsPage"
 import { AuditLogsPage } from "@/features/audit/pages/AuditLogsPage"
 
@@ -159,6 +160,9 @@ export function Dashboard({
             onChange={() => setLectureVersion((version) => version + 1)}
           />
         )
+
+      case "auxiliaryTables":
+        return user.profile === "Administrador" ? <AuxiliaryTablesPage /> : null
 
       case "system":
         return user.profile === "Administrador" ? <SystemSettingsPage /> : null

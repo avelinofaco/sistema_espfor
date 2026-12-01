@@ -3,6 +3,7 @@ import * as fixtures from "./fixtures/legacy"
 import { createStore, clone } from "./storage/store"
 export * from "./fixtures/legacy"
 const collections = {
+  auxiliaryItems: fixtures.auxiliaryItems,
   courseData: fixtures.courseData,
   projectData: fixtures.projectData,
   mockRegistrationRequests: fixtures.mockRegistrationRequests,
@@ -69,7 +70,29 @@ function isCollections(value: unknown): value is DemoCollections {
 const store = createStore({
   key: demoStateKey,
   seed: migrated,
-  storage: localStorage,
+  storage: {
+    getItem(key) {
+      const raw = localStorage.getItem(key)
+      if (!raw) return raw
+      try {
+        const stored = JSON.parse(raw)
+        if (
+          stored.version === 1 &&
+          stored.data &&
+          typeof stored.data === "object" &&
+          !("auxiliaryItems" in stored.data)
+        ) {
+          stored.data.auxiliaryItems = clone(seed.auxiliaryItems)
+          return JSON.stringify(stored)
+        }
+      } catch {
+        /* o armazenamento tratará dados inválidos */
+      }
+      return raw
+    },
+    setItem: (key, value) => localStorage.setItem(key, value),
+    removeItem: (key) => localStorage.removeItem(key),
+  },
   validate: isCollections,
 })
 function synchronize() {

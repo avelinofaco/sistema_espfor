@@ -33,7 +33,15 @@ export const allowedViews: Record<Profile, readonly DashboardView[]> = {
   ],
   Professor: ["overview", "classes", "attendance", "materials", "settings"],
   Aluno: ["overview", "courses", "attendance", "materials", "documents", "lectures", "settings"],
-  Administrador: ["overview", "students", "system", "auditLogs", "reports", "settings"],
+  Administrador: [
+    "overview",
+    "students",
+    "system",
+    "auxiliaryTables",
+    "auditLogs",
+    "reports",
+    "settings",
+  ],
   Facilitador: ["overview", "lectures", "materials", "documents", "settings"],
 }
 export function canView(profile: Profile, view: string): view is DashboardView {
@@ -62,6 +70,7 @@ export const viewLabels: Record<DashboardView, string> = {
   lectures: "Palestras",
   auditLogs: "Auditoria",
   reports: "Relatórios",
+  auxiliaryTables: "Tabelas auxiliares",
   system: "Configuração geral",
   settings: "Meu perfil",
 }
