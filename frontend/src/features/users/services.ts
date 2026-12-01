@@ -9,6 +9,12 @@ import {
 import { nextDemoId } from "@/mocks/commands"
 import { collectionRepository } from "@/mocks/repositories/collections"
 import type { Profile } from "@/shared/types"
+import { readDemo, transactDemo } from "@/mocks/legacyData"
+import {
+  decideRegistration,
+  visibleRegistrationRequests,
+  type RegistrationDecision,
+} from "./registrationReview"
 
 export const mockRegistrationRequestsRepository = collectionRepository("mockRegistrationRequests")
 export { listAuthAccounts }
@@ -71,4 +77,39 @@ export function requestAccessReset(actor: Profile, userId: string) {
   if (!listAuthAccounts().some((account) => account.userId === userId))
     throw Error("Conta não encontrada.")
   // Apenas demonstrativo: não envia mensagens nem altera senhas.
+}
+
+/** AUTH-03: the queue reads the same collection as AUTH-01 and AUTH-02. */
+export function listRegistrationRequests(actor: Profile) {
+  return visibleRegistrationRequests(actor, readDemo().mockRegistrationRequests)
+}
+
+export function reviewRegistration(
+  actor: Profile,
+  id: number,
+  decision: RegistrationDecision,
+  reason = "",
+) {
+  requireAction("registration.review", actor)
+  return transactDemo((draft) => {
+    const index = draft.mockRegistrationRequests.findIndex((row) => row.id === id)
+    if (index < 0) throw Error("Solicitação não encontrada.")
+    const updated = decideRegistration(
+      actor,
+      draft.mockRegistrationRequests[index],
+      decision,
+      reason,
+    )
+    draft.mockRegistrationRequests[index] = updated
+    // Preserve the existing simulated email flow, atomically with the decision.
+    draft.mockEmailNotifications.unshift({
+      email: updated.email,
+      subject: decision === "Aprovado" ? "Cadastro ESPFOR aprovado" : "Cadastro ESPFOR recusado",
+      message:
+        decision === "Aprovado"
+          ? "Cadastro no sistema ESPFOR aprovado, realize o login."
+          : `Seu cadastro foi recusado. Motivo: ${updated.refusalReason}`,
+    })
+    return updated
+  })
 }

@@ -89,6 +89,9 @@ export type RegistrationRequest = {
   unit: string
   role: string
   status: RegistrationStatus
+  refusalReason?: string
+  reviewedAt?: string
+  reviewedBy?: Profile
 }
 
 export type ProjectStatus = "Planejado" | "Em andamento" | "Concluído"
