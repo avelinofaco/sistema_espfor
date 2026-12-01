@@ -1,7 +1,14 @@
 import { requireAction } from "@/app/router/permissions"
 import type { Profile } from "@/shared/types"
 import { collectionRepository } from "@/mocks/repositories/collections"
-import { readDemo } from "@/mocks/legacyData"
+import { readDemo, transactDemo } from "@/mocks/legacyData"
+import { nextDemoId } from "@/mocks/commands"
+import { listAuxiliaryItems } from "@/features/settings/services"
+import {
+  buildRegistration,
+  registrationOptions,
+  type PublicRegistrationInput,
+} from "./registration"
 import {
   authenticateIdentity,
   blockedAccountsKey,
@@ -48,4 +55,19 @@ export function setAccountBlocked(actor: Profile, userId: string, blocked: boole
   if (blocked) ids.add(userId)
   else ids.delete(userId)
   localStorage.setItem(blockedAccountsKey, JSON.stringify([...ids]))
+}
+
+/** AUTH-02: use the same auxiliary tables and identity sources as ADM-03 and AUTH-01. */
+export function getRegistrationOptions() {
+  return registrationOptions(listAuxiliaryItems(undefined, { activeOnly: true }))
+}
+
+export function submitPublicRegistration(input: PublicRegistrationInput) {
+  const id = nextDemoId()
+  return transactDemo((draft) => {
+    // Revalidate against current data and persist in a single synchronous transaction.
+    const request = buildRegistration(input, listAuthAccounts(), draft.auxiliaryItems, id)
+    draft.mockRegistrationRequests.unshift(request)
+    return request
+  })
 }
