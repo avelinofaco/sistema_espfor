@@ -36,6 +36,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
   const [selectedAcademicRequest, setSelectedAcademicRequest] =
     useState<AcademicDocumentRequest | null>(null)
   const [rejectionReason, setRejectionReason] = useState("")
+  const [documentRefusalReason, setDocumentRefusalReason] = useState("")
   const [selectedDocument, setSelectedDocument] = useState<
     (typeof mockUploadedDocuments)[number] | null
   >(null)
@@ -64,10 +65,13 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
           : !template.name.includes("Certificado"),
       )
     : null
-  const updateStatus = (id: number, status: UploadedDocumentStatus) => {
+  const updateStatus = (id: number, status: UploadedDocumentStatus, reason = "") => {
     if (!can("document.validate", profile)) return
-    updateDemo("mockUploadedDocuments", (row) => row.id === id, { status })
-    setDocuments((current) => current.map((item) => (item.id === id ? { ...item, status } : item)))
+    const refusalReason = status === "Recusado" ? reason.trim() : ""
+    updateDemo("mockUploadedDocuments", (row) => row.id === id, { status, refusalReason })
+    setDocuments((current) =>
+      current.map((item) => (item.id === id ? { ...item, status, refusalReason } : item)),
+    )
   }
 
   return (
@@ -84,7 +88,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
       />
       <section className="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-card sm:p-7">
         <div className="overflow-x-auto">
-          <div className="min-w-[42rem]">
+          <div className="min-w-2xl">
             <div className="grid grid-cols-[1.2fr_1.2fr_0.7fr_0.6fr_auto] gap-4 border-b-2 border-ink/10 px-3 pb-3 text-xs font-extrabold uppercase tracking-wider text-ink">
               <span>Aluno</span>
               <span>Documento</span>
@@ -105,18 +109,21 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                 <span className="text-xs text-muted">{item.sent}</span>
                 <span
                   className={`justify-self-start rounded-full px-2.5 py-1 text-[0.6rem] font-extrabold ${
-                    item.status === "Validado"
+                    item.status === "Validado" || item.status === "Aprovado"
                       ? "bg-teal-soft text-teal-dark"
                       : item.status === "Recusado"
                         ? "bg-orange-soft text-brand-orange"
                         : "bg-blue-soft text-brand-blue"
                   }`}
                 >
-                  {item.status}
+                  {item.status === "Aprovado" ? "Validado" : item.status}
                 </span>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setSelectedDocument(item)}
+                    onClick={() => {
+                      setDocumentRefusalReason(item.refusalReason ?? "")
+                      setSelectedDocument(item)
+                    }}
                     className="rounded-lg bg-blue-soft px-3 text-xs font-bold text-brand-blue"
                   >
                     Visualizar
@@ -622,7 +629,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
               </button>
             </div>
             <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
-              <div className="flex min-h-[28rem] items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 p-6">
+              <div className="flex min-h-112 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 p-6">
                 <DemoFilePreview fileId={selectedDocument.fileId} name={selectedDocument.file} />
               </div>
               <aside className="rounded-2xl border border-slate-200 p-5">
@@ -640,7 +647,8 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                     <div className="text-xs text-muted">Situação</div>
                     <span
                       className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-xs font-extrabold ${
-                        selectedDocument.status === "Validado"
+                        selectedDocument.status === "Validado" ||
+                        selectedDocument.status === "Aprovado"
                           ? "bg-teal-soft text-teal-dark"
                           : "bg-orange-soft text-brand-orange"
                       }`}
@@ -650,16 +658,18 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                   </div>
                 </div>
                 <label className="mt-6 block">
-                  <span className="field-label">Observação da análise</span>
+                  <span className="field-label">Motivo da recusa / observação</span>
                   <textarea
+                    value={documentRefusalReason}
+                    onChange={(event) => setDocumentRefusalReason(event.target.value)}
                     className="form-textarea min-h-24"
-                    placeholder="Registre uma observação, se necessário"
+                    placeholder="Explique o motivo da recusa e como regularizar"
                   />
                 </label>
                 <div className="mt-5 space-y-2">
                   <button
                     onClick={() => {
-                      updateStatus(selectedDocument.id, "Validado")
+                      updateStatus(selectedDocument.id, "Aprovado")
                       setSelectedDocument(null)
                     }}
                     className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-teal text-xs font-extrabold text-white"
@@ -667,11 +677,12 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                     <Icon name="check" className="size-4" /> Validar documento
                   </button>
                   <button
+                    disabled={!documentRefusalReason.trim()}
                     onClick={() => {
-                      updateStatus(selectedDocument.id, "Recusado")
+                      updateStatus(selectedDocument.id, "Recusado", documentRefusalReason)
                       setSelectedDocument(null)
                     }}
-                    className="flex h-11 w-full items-center justify-center rounded-xl bg-orange-soft text-xs font-extrabold text-brand-orange"
+                    className="flex h-11 w-full items-center justify-center rounded-xl bg-orange-soft text-xs font-extrabold text-brand-orange disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Recusar documento
                   </button>

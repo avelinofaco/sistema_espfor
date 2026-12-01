@@ -173,7 +173,7 @@ export type CourseClass = {
 
 export type StudentRecord = [name: string, enrollment: string, email: string]
 
-export type UploadedDocumentStatus = "Pendente" | "Validado" | "Recusado"
+export type UploadedDocumentStatus = "Pendente" | "Validado" | "Aprovado" | "Recusado"
 
 export type UploadedDocument = {
   id: number
@@ -184,6 +184,7 @@ export type UploadedDocument = {
   file: string
   sent: string
   status: UploadedDocumentStatus
+  refusalReason?: string
 }
 
 export type CourseMaterial = {

@@ -76,26 +76,28 @@ export function Sidebar({
             >
               <Icon name={item.icon} className="size-5" />
               <span>
-                {item.id === "attendance" && (profile === "Aluno" || profile === "Professor")
-                  ? profile === "Aluno"
-                    ? "Frequências/Notas"
-                    : "Notas"
-                  : item.id === "attendance" && profile === "Secretária"
-                    ? "Lembretes"
-                    : item.id === "students" &&
-                        (profile === "Coordenador" || profile === "Secretária")
-                      ? "Usuários e acessos"
-                      : item.id === "students" && profile === "Administrador"
-                        ? "Gestão de Usuários"
-                        : item.id === "materials" && profile === "Facilitador"
-                          ? "Envio de materiais"
-                          : item.id === "documents" && profile === "Facilitador"
-                            ? "Certificados e Declarações"
-                            : item.id === "lectures" && profile === "Facilitador"
-                              ? "Minhas Palestras"
-                              : item.id === "reports" && profile === "Administrador"
-                                ? "Relatórios Gerenciais"
-                                : item.label}
+                {item.id === "documents" && profile === "Aluno"
+                  ? "Documentos"
+                  : item.id === "attendance" && (profile === "Aluno" || profile === "Professor")
+                    ? profile === "Aluno"
+                      ? "Frequências/Notas"
+                      : "Notas"
+                    : item.id === "attendance" && profile === "Secretária"
+                      ? "Lembretes"
+                      : item.id === "students" &&
+                          (profile === "Coordenador" || profile === "Secretária")
+                        ? "Usuários e acessos"
+                        : item.id === "students" && profile === "Administrador"
+                          ? "Gestão de Usuários"
+                          : item.id === "materials" && profile === "Facilitador"
+                            ? "Envio de materiais"
+                            : item.id === "documents" && profile === "Facilitador"
+                              ? "Certificados e Declarações"
+                              : item.id === "lectures" && profile === "Facilitador"
+                                ? "Minhas Palestras"
+                                : item.id === "reports" && profile === "Administrador"
+                                  ? "Relatórios Gerenciais"
+                                  : item.label}
               </span>
             </button>
           ))}

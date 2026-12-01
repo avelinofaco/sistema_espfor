@@ -386,6 +386,25 @@ export const mockUploadedDocuments: UploadedDocument[] = [
     sent: "26 ago, 11:05",
     status: "Validado",
   },
+  {
+    id: 4,
+    userId: "demo-aluno",
+    student: "Aluno",
+    document: "Identidade",
+    file: "rg-demo.pdf",
+    sent: "Hoje, 09:42",
+    status: "Recusado",
+    refusalReason: "A imagem está ilegível. Envie uma digitalização nítida do documento.",
+  },
+  {
+    id: 5,
+    userId: "demo-aluno",
+    student: "Aluno",
+    document: "CNH",
+    file: "cnh-demo.pdf",
+    sent: "Ontem, 16:20",
+    status: "Pendente",
+  },
 ]
 
 export const mockDocumentRequests: AcademicDocumentRequest[] = []
