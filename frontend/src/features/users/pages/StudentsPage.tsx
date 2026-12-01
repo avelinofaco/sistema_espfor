@@ -1,176 +1,353 @@
+import { useState, useSyncExternalStore, type FormEvent } from "react"
 import { can } from "@/app/router/permissions"
-import { updateDemo } from "@/mocks/commands"
-import { insertDemo } from "@/mocks/commands"
-import { FormEvent, useState } from "react"
-import { Icon } from "@/shared/ui/Icon"
+import { getDemoRevision, subscribeDemo } from "@/mocks/legacyData"
+import type { Profile, RegistrationRequest, RegistrationStatus } from "@/shared/types"
+import { Badge } from "@/shared/ui/Badge"
+import { Button } from "@/shared/ui/Button"
+import { DataTable } from "@/shared/ui/DataTable"
+import { EmptyState } from "@/shared/ui/EmptyState"
+import { Input } from "@/shared/ui/Input"
+import { Modal } from "@/shared/ui/Modal"
 import { PageHeading } from "@/shared/ui/PageHeading"
+import { Select } from "@/shared/ui/Select"
+import { listRegistrationRequests, reviewRegistration } from "../services"
 import {
-  mockRegistrationRequests,
-  projectData,
-  courseData,
-  mockEnrollmentRequests,
-  mockUserNotifications,
-  mockEmailNotifications,
-  mockLectures,
-  mockLectureMaterials,
-  mockMaterials,
-  studentData,
-  classData,
-  mockAuditLogs,
-} from "@/mocks/legacyData"
-import { IconName, LectureMaterial, Profile, RegistrationStatus, SessionUser } from "@/shared/types"
-import {
-  mockCpfForUser,
-  downloadDocument,
-  downloadExport,
-  formatLectureDate,
-} from "@/features/overview/legacyHelpers"
+  filterRegistrationRequests,
+  registrationProfileLabel,
+  type RegistrationDecision,
+} from "../registrationReview"
+
+const statuses: RegistrationStatus[] = ["Pendente", "Aprovado", "Recusado"]
+const publicProfiles: Profile[] = ["Aluno", "Professor", "Facilitador"]
+const tones = { Pendente: "warning", Aprovado: "success", Recusado: "error" } as const
+
+type ModalMode = "view" | "approve" | "refuse"
+
+function StatusBadge({ status }: { status: RegistrationStatus }) {
+  return <Badge tone={tones[status]}>{status}</Badge>
+}
+
+function formatCpf(cpf: string) {
+  const digits = cpf.replace(/\D/g, "")
+  return digits.length === 11 ? `***.***.***-${digits.slice(-2)}` : "Não informado"
+}
+
+function formatReviewDate(value?: string) {
+  if (!value) return "Não registrada"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "Não registrada" : date.toLocaleString("pt-BR")
+}
 
 export function StudentsPage({ profile }: { profile: Profile }) {
-  const [registrations, setRegistrations] = useState(() => [
-    ...mockRegistrationRequests.filter(
-      (item) => profile !== "Secretária" || item.profile === "Aluno",
-    ),
-  ])
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
-  const pendingIds = registrations
-    .filter((item) => item.status === "Pendente")
-    .map((item) => item.id)
-  const updateStatus = (ids: number[], status: RegistrationStatus) => {
-    if (!can("registration.review", profile)) return
-    mockRegistrationRequests.forEach((request) => {
-      if (ids.includes(request.id) && (profile !== "Secretária" || request.profile === "Aluno")) {
-        updateDemo("mockRegistrationRequests", (row) => row.id === request.id, { status })
-        if (status === "Aprovado")
-          insertDemo("mockEmailNotifications", {
-            email: request.email,
-            subject: "Cadastro ESPFOR aprovado",
-            message: "Cadastro no sistema ESPFOR aprovado, realize o login.",
-          })
-      }
-    })
-    setRegistrations((current) =>
-      current.map((item) => (ids.includes(item.id) ? { ...item, status } : item)),
+  if (!can("registration.review", profile))
+    return (
+      <EmptyState
+        title="Acesso não autorizado"
+        description="Seu perfil não pode analisar cadastros."
+      />
     )
-    setSelectedIds(new Set())
+  return <RegistrationQueue key={profile} profile={profile} />
+}
+
+function RegistrationQueue({ profile }: { profile: Profile }) {
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
+  const requests = listRegistrationRequests(profile)
+  const [query, setQuery] = useState("")
+  const [status, setStatus] = useState<RegistrationStatus | "Todos">("Todos")
+  const [profileFilter, setProfileFilter] = useState<Profile | "Todos">("Todos")
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [mode, setMode] = useState<ModalMode>("view")
+  const [reason, setReason] = useState("")
+  const [error, setError] = useState("")
+  const [feedback, setFeedback] = useState("")
+  const rows = filterRegistrationRequests(requests, { query, status, profile: profileFilter })
+  const selected = requests.find((row) => row.id === selectedId)
+
+  function open(request: RegistrationRequest, nextMode: ModalMode) {
+    setSelectedId(request.id)
+    setMode(nextMode)
+    setReason("")
+    setError("")
+    setFeedback("")
   }
+  function close() {
+    setSelectedId(null)
+    setReason("")
+    setError("")
+  }
+  function choose(nextMode: ModalMode) {
+    setMode(nextMode)
+    setReason("")
+    setError("")
+  }
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || mode === "view") return
+    setError("")
+    const decision: RegistrationDecision = mode === "approve" ? "Aprovado" : "Recusado"
+    try {
+      const updated = reviewRegistration(profile, selected.id, decision, reason)
+      setFeedback(
+        decision === "Aprovado"
+          ? `Cadastro de ${updated.name} aprovado. O login está liberado, salvo bloqueio administrativo.`
+          : `Cadastro de ${updated.name} recusado. O motivo foi registrado.`,
+      )
+      close()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível registrar a decisão.")
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto min-w-0 max-w-7xl">
       <PageHeading
-        eyebrow="Gestão de identidades"
-        title="Usuários e acessos"
-        description="Analise as solicitações de cadastro antes de liberar o acesso ao sistema."
+        eyebrow="Usuários e acessos"
+        title="Solicitações de cadastro"
+        description="Analise os cadastros e libere o acesso conforme as permissões."
         action={
-          <span className="badge badge-blue">
-            {profile === "Secretária" ? "Visão da secretaria" : "Visão do coordenador"}
-          </span>
+          <Badge>{profile === "Secretária" ? "Visão da secretaria" : "Visão do coordenador"}</Badge>
         }
       />
-      <section className="mt-8 rounded-3xl border border-brand-orange/15 bg-orange-soft/50 p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-base font-extrabold">Cadastros aguardando validação</h2>
-            <p className="mt-1 text-xs text-muted">
-              Confirme a identidade e o perfil solicitado antes de liberar o acesso ao sistema.
+      <p className="mt-4 text-sm text-muted">
+        {profile === "Secretária"
+          ? "A secretaria pode consultar e analisar somente solicitações de alunos."
+          : "A coordenação pode analisar solicitações de alunos, professores e palestrantes."}
+      </p>
+      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {statuses.map((value) => (
+          <div key={value} className="rounded-2xl border border-slate-200 bg-white p-4">
+            <StatusBadge status={value} />
+            <p className="mt-2 text-3xl font-extrabold text-ink">
+              {requests.filter((row) => row.status === value).length}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-bold">
-              <input
-                type="checkbox"
-                checked={pendingIds.length > 0 && pendingIds.every((id) => selectedIds.has(id))}
-                onChange={(event) =>
-                  setSelectedIds(event.target.checked ? new Set(pendingIds) : new Set())
-                }
-                className="size-4 accent-brand-teal"
-              />
-              Marcar todos pendentes
-            </label>
-            <button
-              disabled={!selectedIds.size}
-              onClick={() => updateStatus([...selectedIds], "Aprovado")}
-              className="rounded-xl bg-brand-teal px-4 py-2.5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-40"
+        ))}
+      </div>
+      {feedback && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-teal-soft p-4 text-sm font-semibold text-teal-dark"
+        >
+          {feedback}
+        </p>
+      )}
+      <section className="mt-6 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+        <h2 className="text-lg font-bold">Cadastros recebidos</h2>
+        <div className="mt-4 grid min-w-0 gap-3 lg:grid-cols-[2fr_1fr_1fr]">
+          <Input
+            label="Pesquisar"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Nome ou e-mail"
+          />
+          <Select
+            label="Situação"
+            value={status}
+            onChange={(event) => setStatus(event.target.value as typeof status)}
+          >
+            <option value="Todos">Todos os status</option>
+            {statuses.map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </Select>
+          {profile !== "Secretária" && (
+            <Select
+              label="Perfil"
+              value={profileFilter}
+              onChange={(event) => setProfileFilter(event.target.value as typeof profileFilter)}
             >
-              Aprovar selecionados
-            </button>
-            <button
-              disabled={!selectedIds.size}
-              onClick={() => updateStatus([...selectedIds], "Recusado")}
-              className="rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-brand-orange disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Recusar selecionados
-            </button>
-          </div>
+              <option value="Todos">Todos os perfis</option>
+              {publicProfiles.map((value) => (
+                <option key={value} value={value}>
+                  {registrationProfileLabel(value)}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
-        <div className="mt-5 grid gap-3 lg:grid-cols-3">
-          {registrations.map((item) => (
-            <div
-              key={item.id}
-              className={`rounded-2xl bg-white p-4 ring-2 transition ${
-                selectedIds.has(item.id) ? "ring-brand-teal" : "ring-transparent"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                {item.status === "Pendente" && (
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(item.id)}
-                    onChange={(event) =>
-                      setSelectedIds((current) => {
-                        const next = new Set(current)
-                        event.target.checked ? next.add(item.id) : next.delete(item.id)
-                        return next
-                      })
-                    }
-                    className="mt-0.5 size-4 accent-brand-teal"
-                  />
-                )}
-                <div className="text-xs leading-5 text-muted">
-                  <div>
-                    <strong className="text-ink">Nome:</strong> {item.name}
+        <p className="my-4 text-sm text-muted" aria-live="polite">
+          {rows.length} de {requests.length} solicitações
+        </p>
+        {rows.length === 0 ? (
+          <EmptyState
+            title="Nenhuma solicitação encontrada"
+            description="Altere os filtros ou aguarde novos cadastros."
+            action={
+              <Button
+                variant="secondary"
+                className="mt-3"
+                onClick={() => {
+                  setQuery("")
+                  setStatus("Todos")
+                  setProfileFilter("Todos")
+                }}
+              >
+                Limpar filtros
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            caption="Solicitações de cadastro"
+            rows={rows}
+            rowKey={(row) => String(row.id)}
+            columns={[
+              {
+                key: "name",
+                label: "Nome",
+                render: (row) => <span className="font-semibold">{row.name}</span>,
+              },
+              {
+                key: "profile",
+                label: "Perfil",
+                render: (row) => registrationProfileLabel(row.profile),
+              },
+              {
+                key: "email",
+                label: "E-mail",
+                render: (row) => <span className="break-all">{row.email}</span>,
+              },
+              {
+                key: "status",
+                label: "Situação",
+                render: (row) => <StatusBadge status={row.status} />,
+              },
+              {
+                key: "actions",
+                label: "Ações",
+                render: (row) => (
+                  <div className="flex min-w-48 flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      className="h-9 px-3 text-xs"
+                      aria-label={`Visualizar cadastro de ${row.name}`}
+                      onClick={() => open(row, "view")}
+                    >
+                      Visualizar
+                    </Button>
+                    {row.status === "Pendente" && (
+                      <>
+                        <Button
+                          className="h-9 w-auto px-3 text-xs"
+                          aria-label={`Aprovar cadastro de ${row.name}`}
+                          onClick={() => open(row, "approve")}
+                        >
+                          Aprovar
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          className="h-9 px-3 text-xs"
+                          aria-label={`Recusar cadastro de ${row.name}`}
+                          onClick={() => open(row, "refuse")}
+                        >
+                          Recusar
+                        </Button>
+                      </>
+                    )}
                   </div>
-                  <div>
-                    <strong className="text-ink">Email:</strong> {item.email}
-                  </div>
-                  <div>
-                    <strong className="text-ink">CPF:</strong> {item.cpf}
-                  </div>
-                  <div>
-                    <strong className="text-ink">Perfil:</strong> {item.profile}
-                  </div>
-                  <div>
-                    <strong className="text-ink">Profissão:</strong> {item.profession}
-                  </div>
-                </div>
-              </div>
-              {item.status === "Pendente" ? (
-                <div className="mt-4 flex gap-2">
-                  <button
-                    onClick={() => updateStatus([item.id], "Aprovado")}
-                    className="rounded-lg bg-brand-teal px-3 py-2 text-xs font-bold text-white"
-                  >
-                    Aprovar
-                  </button>
-                  <button
-                    onClick={() => updateStatus([item.id], "Recusado")}
-                    className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-muted"
-                  >
-                    Recusar
-                  </button>
-                </div>
-              ) : (
-                <span
-                  className={`badge mt-4 inline-flex ${
-                    item.status === "Aprovado" ? "badge-teal" : "badge-orange"
-                  }`}
-                >
-                  {item.status}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
+                ),
+              },
+            ]}
+          />
+        )}
       </section>
+      <Modal
+        open={Boolean(selected)}
+        title={
+          mode === "approve"
+            ? "Aprovar cadastro"
+            : mode === "refuse"
+              ? "Recusar cadastro"
+              : "Detalhes da solicitação"
+        }
+        onClose={close}
+      >
+        {selected && (
+          <>
+            <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+              {[
+                ["Nome", selected.name],
+                ["Perfil", registrationProfileLabel(selected.profile)],
+                ["E-mail", selected.email],
+                ["CPF", formatCpf(selected.cpf)],
+                ["Unidade / setor", selected.unit],
+                ["Categoria profissional", selected.profession],
+                ["Protocolo", `ESP-${selected.id}`],
+              ].map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="font-bold text-muted">{label}</dt>
+                  <dd className="mt-1 wrap-break-word">{value}</dd>
+                </div>
+              ))}
+              <div>
+                <dt className="font-bold text-muted">Situação</dt>
+                <dd className="mt-1">
+                  <StatusBadge status={selected.status} />
+                </dd>
+              </div>
+            </dl>
+            {selected.status !== "Pendente" ? (
+              <div className="mt-4 space-y-2 text-sm">
+                <p>
+                  <strong>Decisão registrada em:</strong> {formatReviewDate(selected.reviewedAt)}
+                </p>
+                <p>
+                  <strong>Perfil responsável:</strong> {selected.reviewedBy ?? "Não registrado"}
+                </p>
+                {selected.status === "Recusado" && (
+                  <p className="whitespace-pre-wrap wrap-break-word">
+                    <strong>Motivo da recusa:</strong>{" "}
+                    {selected.refusalReason ?? "Não registrado (cadastro anterior)."}
+                  </p>
+                )}
+              </div>
+            ) : mode === "view" ? (
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => choose("refuse")}>
+                  Recusar
+                </Button>
+                <Button onClick={() => choose("approve")}>Aprovar</Button>
+              </div>
+            ) : (
+              <form className="mt-4 space-y-4" onSubmit={confirm}>
+                {mode === "approve" ? (
+                  <p className="text-sm text-muted">
+                    Confirme a aprovação para liberar o acesso deste usuário pelo perfil solicitado.
+                  </p>
+                ) : (
+                  <div>
+                    <label htmlFor="registration-refusal-reason" className="field-label">
+                      Motivo da recusa (obrigatório)
+                    </label>
+                    <textarea
+                      id="registration-refusal-reason"
+                      className="form-textarea"
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      required
+                      placeholder="Informe por que o cadastro foi recusado."
+                    />
+                  </div>
+                )}
+                {error && (
+                  <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+                    {error}
+                  </p>
+                )}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" onClick={close}>
+                    Cancelar
+                  </Button>
+                  <Button type="submit">
+                    {mode === "approve" ? "Confirmar aprovação" : "Confirmar recusa"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+      </Modal>
     </div>
   )
 }
