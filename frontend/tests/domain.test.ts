@@ -34,6 +34,31 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 describe("domínio acadêmico", () => {
+  it("valida o projeto antes de alterar seus cursos e persiste a edição", async () => {
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const { saveProjectWithCourses } = await import("../src/features/projects/services")
+    const { collectionRepository } = await import("../src/mocks/repositories/collections")
+    const before = readDemo()
+    const project = { ...before.projectData[0], id: "projeto-teste" }
+    const ids = [before.courseData[0].id]
+    await expect(
+      saveProjectWithCourses({ ...project, end: "2024-02-30" }, ids, true),
+    ).rejects.toThrow("período")
+    expect(readDemo()).toEqual(before)
+    const saved = await saveProjectWithCourses(project, ids, true)
+    const repo = collectionRepository("projectData")
+    await expect(repo.update(saved.id, { ...saved, responsible: " " })).rejects.toThrow(
+      "responsável",
+    )
+    await repo.update(saved.id, { ...saved, name: "Projeto revisado" })
+    vi.resetModules()
+    const { readDemo: reload } = await import("../src/mocks/legacyData")
+    expect(reload().courseData.find((row) => row.id === ids[0])).toMatchObject({
+      projectId: saved.id,
+      project: "Projeto revisado",
+    })
+    expect(reload().projectData.find((row) => row.id === saved.id)?.courses).toBe(1)
+  })
   it("persiste curso e aprova inscrição de outro perfil após reiniciar módulos", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")
     const { transactDemo } = await import("../src/mocks/legacyData")

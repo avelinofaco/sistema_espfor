@@ -1,3 +1,4 @@
+import { validateProject } from "@/features/projects/validation"
 import { readDemo, transactDemo, type DemoCollections } from "../legacyData"
 import { waitForMock } from "../storage/scenario"
 import type { DataRepository } from "@/shared/types/repository"
@@ -25,8 +26,7 @@ export function collectionRepository<K extends Collection>(key: K): DataReposito
     }
     if (key === "projectData") {
       const project = row as unknown as DemoCollections["projectData"][number]
-      if (!project.name.trim() || project.start > project.end)
-        throw Error("Revise o nome e o período do projeto.")
+      validateProject(project)
     }
   }
   return {
