@@ -47,6 +47,7 @@ describe("domínio acadêmico", () => {
     const { readDemo } = await import("../src/mocks/legacyData")
     expect(readDemo().courseData.some((c) => c.id === course.id)).toBe(true)
     const request = await requestEnrollment(student, course.id)
+    await expect(requestEnrollment(student, course.id)).rejects.toThrow("já possui")
     const second = await requestEnrollment({ ...student, userId: "student-2" }, course.id)
     expect(request.id).not.toBe(second.id)
     await reviewEnrollment("Secretária", request.id, "Aprovada")
@@ -55,6 +56,33 @@ describe("domínio acadêmico", () => {
       "Pendente",
     )
     expect(readDemo().mockUserNotifications.some((n) => n.userId === student.userId)).toBe(true)
+  })
+  it("bloqueia inscrição em curso inativo, fora do período ou sem vagas", async () => {
+    const { collectionRepository } = await import("../src/mocks/repositories/collections")
+    const { transactDemo } = await import("../src/mocks/legacyData")
+    const { requestEnrollment } = await import("../src/features/enrollment/services")
+    const inactiveCourse = { ...course, id: "inactive-course", status: "Concluído" as const }
+    const fullCourse = { ...course, id: "full-course" }
+    const closedCourse = { ...course, id: "closed-course" }
+    await collectionRepository("courseData").create(inactiveCourse)
+    await collectionRepository("courseData").create(fullCourse)
+    await collectionRepository("courseData").create(closedCourse)
+    transactDemo((draft) => {
+      draft.mockEnrollmentPeriods[inactiveCourse.id] = { start: "2020-01-01", end: "2099-12-31" }
+      draft.mockEnrollmentPeriods[fullCourse.id] = { start: "2020-01-01", end: "2099-12-31" }
+      draft.mockEnrollmentPeriods[closedCourse.id] = { start: "2020-01-01", end: "2020-01-02" }
+      draft.mockEnrollmentRequests.push({
+        id: 7001,
+        courseId: fullCourse.id,
+        course: fullCourse.title,
+        student: "Outro aluno",
+        requested: "Hoje",
+        status: "Aprovada",
+      })
+    })
+    await expect(requestEnrollment(student, inactiveCourse.id)).rejects.toThrow("não está ativo")
+    await expect(requestEnrollment(student, fullCourse.id)).rejects.toThrow("vagas")
+    await expect(requestEnrollment(student, closedCourse.id)).rejects.toThrow("encerradas")
   })
   it("falha simulada e papel indevido não gravam", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")

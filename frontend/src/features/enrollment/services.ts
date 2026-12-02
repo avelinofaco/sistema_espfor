@@ -14,6 +14,7 @@ export async function requestEnrollment(
   return transactDemo((draft) => {
     const course = draft.courseData.find((row) => row.id === courseId)
     if (!course) throw Error("Curso não encontrado.")
+    if (course.status !== "Ativo") throw Error("Este curso não está ativo para inscrições.")
     const period =
       draft.mockEnrollmentPeriods[courseId] ?? draft.mockEnrollmentPeriods[course.title]
     const today = new Date().toISOString().slice(0, 10)

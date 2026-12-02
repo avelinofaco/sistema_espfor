@@ -258,7 +258,9 @@ export function Dashboard({
             <Icon name="menu" />
           </button>
           <nav aria-label="Localização" className="min-w-0 truncate text-sm text-muted">
-            {user.profile} / {viewLabels[activeView]}
+            {user.profile === "Aluno" && activeView === "courses"
+              ? "Portal / Cursos"
+              : `${user.profile} / ${viewLabels[activeView]}`}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
             <div className="relative">

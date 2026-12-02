@@ -1,324 +1,362 @@
-import { useRef } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import type { FormEvent } from "react"
+import { useCourses } from "../services"
 import { requestEnrollment } from "@/features/enrollment/services"
+import type { Course, CourseEnrollmentPeriod, EnrollmentRequest, SessionUser } from "@/shared/types"
+import {
+  mockEnrollmentPeriods,
+  mockEnrollmentRequests,
+  subscribeDemo,
+  getDemoRevision,
+} from "@/mocks/legacyData"
 import { Toast } from "@/shared/ui/Toast"
-import { ModalFrame } from "@/shared/ui/ModalFrame"
-import { writeDemo } from "@/mocks/commands"
-import { insertDemo, nextDemoId } from "@/mocks/commands"
-import { useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { PageHeading } from "@/shared/ui/PageHeading"
-import { catalogCourses, courseData, mockEnrollmentRequests, systemState } from "@/mocks/legacyData"
-import { SessionUser } from "@/shared/types"
-import {
-  enrollmentIsOpen,
-  enrollmentPeriodLabel,
-  mockCpfForUser,
-} from "@/features/overview/legacyHelpers"
+
+type CatalogCourse = Course & {
+  enrollmentPeriod: CourseEnrollmentPeriod | null
+  places: number
+  request: EnrollmentRequest | undefined
+  open: boolean
+}
+
+const today = () => new Date().toISOString().slice(0, 10)
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(
+    new Date(`${value}T12:00:00`),
+  )
+}
+
+function enrollmentPeriodLabel(period: CourseEnrollmentPeriod | null) {
+  return period
+    ? `${formatDate(period.start)} a ${formatDate(period.end)}`
+    : "Período no detalhe do curso"
+}
+
+function matchesStudent(request: EnrollmentRequest, user: SessionUser) {
+  return request.userId ? request.userId === user.userId : request.student === user.name
+}
 
 export function CursosAluno({ user }: { user: SessionUser }) {
-  const studentCatalogCourses = courseData.map((course) => {
-    const existing = catalogCourses.find((item) => item.title === course.title)
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
+  const repository = useCourses()
+  const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<"all" | "open" | "mine">("all")
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const locked = useRef(false)
+  const autoSelected = useRef(false)
+
+  const courses: CatalogCourse[] = repository.rows.map((course) => {
+    const period = mockEnrollmentPeriods[course.id] ?? mockEnrollmentPeriods[course.title] ?? null
+    const approved = mockEnrollmentRequests.filter(
+      (request) =>
+        (request.courseId ? request.courseId === course.id : request.course === course.title) &&
+        request.status === "Aprovada",
+    ).length
+    const request = mockEnrollmentRequests.find(
+      (item) =>
+        matchesStudent(item, user) &&
+        (item.courseId ? item.courseId === course.id : item.course === course.title),
+    )
     return {
-      ...existing,
-      id: course.id,
-      title: course.title,
-      description: course.description,
-      category: course.type === "Projeto" ? course.project : "Curso livre",
-      hours: course.hours,
-      period: `${new Date(`${course.start}T12:00:00`).toLocaleDateString("pt-BR")} — ${new Date(`${course.end}T12:00:00`).toLocaleDateString("pt-BR")}`,
-      places: Math.max(
-        0,
-        course.vacancies -
-          mockEnrollmentRequests.filter(
-            (item) =>
-              (item.courseId ? item.courseId === course.id : item.course === course.title) &&
-              item.status === "Aprovada",
-          ).length,
+      ...course,
+      enrollmentPeriod: period,
+      places: Math.max(0, course.vacancies - approved),
+      request,
+      open: Boolean(
+        course.status === "Ativo" &&
+        period &&
+        period.start <= today() &&
+        period.end >= today() &&
+        course.vacancies - approved > 0,
       ),
-      format: "Presencial",
-      color: "teal",
     }
   })
-  const [query, setQuery] = useState("")
-  const [enrollments, setEnrollments] = useState<
-    Record<string, "pending" | "confirmed" | "rejected">
-  >(() =>
-    Object.fromEntries(
-      studentCatalogCourses.flatMap((course) => {
-        const request = mockEnrollmentRequests.find(
-          (item) =>
-            (item.userId ? item.userId === user.userId : item.student === user.name) &&
-            (item.courseId ? item.courseId === course.id : item.course === course.title),
-        )
-        return request
-          ? [
-              [
-                course.id,
-                request.status === "Aprovada"
-                  ? "confirmed"
-                  : request.status === "Recusada"
-                    ? "rejected"
-                    : "pending",
-              ],
-            ]
-          : []
-      }),
-    ),
-  )
-  const [selectedCourse, setSelectedCourse] = useState<
-    (typeof studentCatalogCourses)[number] | null
-  >(null)
-  const [presenceFeedback, setPresenceFeedback] = useState("")
-  const visibleCourses = studentCatalogCourses.filter((course) =>
-    `${course.title} ${course.category}`
-      .toLocaleLowerCase("pt-BR")
-      .includes(query.toLocaleLowerCase("pt-BR")),
-  )
 
-  const [enrollError, setEnrollError] = useState("")
-  const [enrollBusy, setEnrollBusy] = useState(false)
-  const submitting = useRef(false)
-  async function enroll(courseId: string) {
-    if (submitting.current) return
-    submitting.current = true
-    setEnrollBusy(true)
-    setEnrollError("")
+  useEffect(() => {
+    if (!autoSelected.current && courses.length) {
+      autoSelected.current = true
+      setSelectedId(courses.find((course) => course.open && !course.request)?.id ?? null)
+    }
+  }, [courses])
+
+  const pendingCount = courses.filter((course) => course.request?.status === "Pendente").length
+  const approvedCount = courses.filter((course) => course.request?.status === "Aprovada").length
+  const selectedCourse = courses.find((course) => course.id === selectedId) ?? null
+  const visibleCourses = courses.filter((course) => {
+    const matchesQuery = `${course.title} ${course.project} ${course.description ?? ""}`
+      .toLocaleLowerCase("pt-BR")
+      .includes(query.trim().toLocaleLowerCase("pt-BR"))
+    if (!matchesQuery) return false
+    if (filter === "open") return course.open && !course.request
+    if (filter === "mine") return Boolean(course.request)
+    return true
+  })
+
+  function selectCourse(course: CatalogCourse) {
+    setSelectedId(course.id)
+    setConfirmed(false)
+    setError("")
+  }
+
+  async function submitEnrollment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedCourse || locked.current) return
+    if (!confirmed) {
+      setError("Confirme que leu as informações do curso.")
+      return
+    }
+    if (!selectedCourse.open || selectedCourse.request) {
+      setError("Este curso não está disponível para inscrição.")
+      return
+    }
+    locked.current = true
+    setBusy(true)
+    setError("")
     try {
-      await requestEnrollment(user, courseId)
-      setEnrollments((current) => ({ ...current, [courseId]: "pending" }))
-      setSelectedCourse(null)
-    } catch (error) {
-      setEnrollError(error instanceof Error ? error.message : String(error))
+      await requestEnrollment(user, selectedCourse.id)
+      setConfirmed(false)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
-      submitting.current = false
-      setEnrollBusy(false)
+      locked.current = false
+      setBusy(false)
     }
   }
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeading
-        eyebrow="Catálogo de capacitações"
+        eyebrow="Cursos"
         title="Cursos disponíveis"
-        description="Encontre novas oportunidades de aprendizagem e solicite sua inscrição. A Secretaria confirmará sua participação após a análise."
+        description="Escolha suas capacitações e acompanhe as inscrições."
         action={
-          <div className="relative">
-            <Icon
-              name="search"
-              className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            />
+          <label className="flex h-11 min-w-44 items-center gap-2 rounded-xl bg-orange-dark px-3 text-white">
+            <Icon name="search" className="size-4 shrink-0" />
             <input
+              aria-label="Buscar curso"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="h-11 rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-xs outline-none focus:border-brand-teal"
-              placeholder="Buscar no catálogo..."
+              className="min-w-0 flex-1 bg-transparent text-xs font-bold outline-none placeholder:text-white/80"
+              placeholder="Buscar curso"
             />
-          </div>
+          </label>
         }
       />
-      <div className="mt-7 flex items-start gap-3 rounded-2xl border border-brand-blue/15 bg-blue-soft p-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-blue">
-          <Icon name="help" className="size-4" />
-        </span>
-        <div>
-          <div className="text-xs font-extrabold text-brand-blue">Como funciona a inscrição?</div>
-          <p className="mt-1 text-xs leading-5 text-ink/65">
-            Ao solicitar uma vaga, sua inscrição ficará pendente. A Secretaria verificará os
-            requisitos e enviará a confirmação pelo portal.
-          </p>
-        </div>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        {(
+          [
+            ["open", "Inscrições abertas"],
+            ["mine", "Minhas inscrições"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter === value}
+            onClick={() => setFilter(filter === value ? "all" : value)}
+            className={`h-10 rounded-xl border px-4 text-xs font-extrabold transition ${
+              filter === value
+                ? "border-brand-teal bg-teal-soft text-teal-dark"
+                : "border-brand-teal/40 bg-white text-teal-dark hover:bg-teal-soft/50"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <section className="mt-7 grid gap-5 md:grid-cols-2">
-        {visibleCourses.map((course) => {
-          const status = enrollments[course.id]
-          return (
-            <article
-              key={course.id}
-              className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-card"
-            >
-              <div
-                className={`relative h-28 overflow-hidden ${
-                  course.color === "orange"
-                    ? "bg-brand-orange"
-                    : course.color === "blue"
-                      ? "bg-brand-blue"
-                      : "bg-brand-teal"
-                }`}
+
+      <section aria-label="Resumo das inscrições" className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-brand-orange bg-white p-3">
+          <div className="text-xs font-bold text-muted">Inscrições pendentes</div>
+          <div className="mt-1 text-xl font-extrabold">{pendingCount}</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-brand-teal bg-white p-3">
+          <div className="text-xs font-bold text-muted">Aprovadas</div>
+          <div className="mt-1 text-xl font-extrabold">{approvedCount}</div>
+        </div>
+      </section>
+
+      {repository.loading ? (
+        <p role="status" className="mt-5 text-sm text-muted">
+          Carregando cursos...
+        </p>
+      ) : repository.error ? (
+        <Toast kind="error">{repository.error}</Toast>
+      ) : (
+        <section
+          aria-label="Catálogo de cursos"
+          className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+        >
+          {visibleCourses.map((course) => {
+            const situation = course.request?.status ?? (course.open ? "Aberta" : "Encerrada")
+            return (
+              <article
+                key={course.id}
+                className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
               >
-                <div className="pattern-grid absolute inset-0 opacity-20" />
-                <div className="absolute -right-8 -top-12 size-40 rounded-full bg-white/10" />
-                <span className="absolute bottom-4 left-5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur">
-                  {course.category}
-                </span>
-                <span className="absolute bottom-4 right-5 rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-ink">
-                  {course.format}
-                </span>
-              </div>
-              <div className="p-5 sm:p-6">
-                <h2 className="text-lg font-extrabold leading-snug">{course.title}</h2>
-                <div className="mt-3 rounded-xl bg-blue-soft px-3 py-2 text-xs font-bold text-brand-blue">
-                  Inscrições: {enrollmentPeriodLabel(course.id)}
+                <div className="bg-teal-soft px-3 py-3 text-xs font-extrabold text-teal-dark">
+                  Capacitação · {situation}
                 </div>
-                <div className="mt-5 grid grid-cols-3 gap-3 border-y border-slate-100 py-4">
-                  <div>
-                    <div className="text-[0.6rem] text-muted">Carga horária</div>
-                    <div className="mt-1 text-xs font-extrabold">{course.hours}h</div>
+                <div className="flex flex-1 flex-col p-3">
+                  <h2 className="text-base font-extrabold leading-snug">{course.title}</h2>
+                  {course.description && (
+                    <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted">
+                      {course.description}
+                    </p>
+                  )}
+                  <div className="mt-2 space-y-1 text-xs text-muted">
+                    <div>{course.hours}h</div>
+                    <div>{course.places} disponíveis</div>
+                    <div>{enrollmentPeriodLabel(course.enrollmentPeriod)}</div>
+                    <div>{course.schedule}</div>
                   </div>
-                  <div>
-                    <div className="text-[0.6rem] text-muted">Período do curso</div>
-                    <div className="mt-1 text-xs font-extrabold">{course.period}</div>
-                  </div>
-                  <div>
-                    <div className="text-[0.6rem] text-muted">Vagas</div>
-                    <div className="mt-1 text-xs font-extrabold">{course.places} restantes</div>
-                  </div>
-                </div>
-                <div className="mt-5 flex gap-3">
-                  <button
-                    onClick={() => setSelectedCourse(course)}
-                    className="secondary-button h-11 flex-1 px-4 text-xs"
-                  >
-                    Ver detalhes
-                  </button>
-                  {status === "pending" ? (
-                    <span className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-orange-soft px-3 text-center text-xs font-extrabold text-brand-orange">
-                      <Icon name="clock" className="size-4" /> Aguardando Secretaria
-                    </span>
-                  ) : status === "confirmed" ? (
-                    <span className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-soft text-xs font-extrabold text-teal-dark">
-                      <Icon name="check" className="size-4" /> Inscrição confirmada
-                    </span>
-                  ) : status === "rejected" ? (
-                    <span className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
-                      Inscrição recusada
-                    </span>
-                  ) : enrollmentIsOpen(course.id) ? (
+                  {course.request ? (
                     <button
-                      onClick={() => setSelectedCourse(course)}
-                      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 text-xs font-extrabold text-white"
+                      type="button"
+                      onClick={() => selectCourse(course)}
+                      className="secondary-button mt-3 h-10 w-full px-3 text-xs"
                     >
-                      Solicitar inscrição <Icon name="arrow" className="size-4" />
+                      Acompanhar · {course.request.status}
+                    </button>
+                  ) : course.open ? (
+                    <button
+                      type="button"
+                      onClick={() => selectCourse(course)}
+                      className="primary-button mt-3 h-10 rounded-lg px-3 text-xs"
+                    >
+                      Solicitar inscrição
                     </button>
                   ) : (
                     <button
+                      type="button"
                       disabled
-                      className="flex h-11 flex-1 cursor-not-allowed items-center justify-center rounded-xl bg-slate-200 px-4 text-xs font-extrabold text-slate-500"
+                      className="secondary-button mt-3 h-10 w-full px-3 text-xs"
                     >
-                      Período encerrado
+                      Indisponível
                     </button>
                   )}
                 </div>
-              </div>
-            </article>
-          )
-        })}
-      </section>
-      {selectedCourse && (
-        <ModalFrame
-          label="Detalhes do curso"
-          onClose={() => {
-            if (!enrollBusy) setSelectedCourse(null)
-          }}
-        >
-          <section className="w-full max-w-xl rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
-            <div className="flex items-start justify-between gap-5">
-              <span className="card-icon bg-teal-soft text-brand-teal">
-                <Icon name="book" />
-              </span>
-              <button
-                onClick={() => setSelectedCourse(null)}
-                className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold"
-              >
-                Fechar
-              </button>
-            </div>
-            <div className="mt-5 text-xs font-extrabold uppercase tracking-wider text-brand-teal">
-              {selectedCourse.category}
-            </div>
-            <h2 className="mt-2 text-2xl font-extrabold">{selectedCourse.title}</h2>
-            <p className="mt-4 text-sm leading-6 text-muted">
-              {selectedCourse.description ||
-                "Capacitação destinada ao desenvolvimento de competências práticas e atualização profissional na rede de saúde."}
+              </article>
+            )
+          })}
+          {!visibleCourses.length && (
+            <p className="col-span-full rounded-xl border border-slate-200 bg-white p-5 text-sm text-muted">
+              Nenhum curso encontrado para este filtro.
             </p>
-            <div className="mt-4 rounded-xl bg-blue-soft p-4 text-xs font-bold text-brand-blue">
-              Período de inscrição: {enrollmentPeriodLabel(selectedCourse.id)}
-            </div>
-            {enrollError && <Toast kind="error">{enrollError}</Toast>}
-            <div className="mt-6 rounded-2xl bg-slate-50 p-5 text-xs leading-6 text-ink/75">
-              A solicitação não garante a vaga. A inscrição será efetivada somente após a
-              confirmação da Secretaria.
-            </div>
-            {enrollments[selectedCourse.id] === "confirmed" &&
-              systemState.activeAttendanceForm?.course === selectedCourse.title && (
-                <div className="mt-4 rounded-2xl border border-brand-teal/20 bg-teal-soft p-4">
-                  <div className="text-xs font-extrabold text-teal-dark">
-                    Formulário de frequência ativo
-                  </div>
-                  <p className="mt-1 text-xs text-muted">
-                    {systemState.activeAttendanceForm.content} · válido por{" "}
-                    {systemState.activeAttendanceForm.validity} minutos
-                  </p>
-                  <button
-                    onClick={() => {
-                      if (!systemState.activeAttendanceForm) return
-                      const cpf = mockCpfForUser(user)
-                      if (
-                        systemState.activeAttendanceForm.attendees.some(
-                          (attendee) => attendee.cpf === cpf,
-                        )
-                      ) {
-                        setPresenceFeedback("Presença já registrada para este CPF.")
-                        return
-                      }
-                      writeDemo("systemState", "activeAttendanceForm", {
-                        ...systemState.activeAttendanceForm,
-                        attendees: [
-                          ...systemState.activeAttendanceForm.attendees,
-                          {
-                            name: user.name,
-                            cpf,
-                            registeredAt: new Intl.DateTimeFormat("pt-BR", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            }).format(new Date()),
-                          },
-                        ],
-                      })
-                      setPresenceFeedback("Presença registrada com sucesso.")
-                    }}
-                    className="mt-4 w-full rounded-xl bg-brand-teal px-4 py-3 text-xs font-extrabold text-white"
-                  >
-                    Registrar Presença (QR Code / Link)
-                  </button>
-                  {presenceFeedback && (
-                    <div className="mt-3 text-xs font-bold text-teal-dark">{presenceFeedback}</div>
-                  )}
+          )}
+        </section>
+      )}
+
+      <form
+        onSubmit={(event) => void submitEnrollment(event)}
+        className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white"
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-extrabold">Solicitar inscrição</h2>
+          <span className="text-xs text-muted">Detalhe / formulário</span>
+        </div>
+        <div className="p-3">
+          {selectedCourse ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-bold">
+                  Curso
+                  <input
+                    readOnly
+                    value={selectedCourse.title}
+                    className="compact-input mt-1 bg-slate-100 text-muted"
+                  />
+                </label>
+                <label className="text-xs font-bold">
+                  Período
+                  <input
+                    readOnly
+                    value={enrollmentPeriodLabel(selectedCourse.enrollmentPeriod)}
+                    className="compact-input mt-1 bg-slate-100 text-muted"
+                  />
+                </label>
+                <label className="text-xs font-bold">
+                  Carga horária
+                  <input
+                    readOnly
+                    value={`${selectedCourse.hours}h`}
+                    className="compact-input mt-1 bg-slate-100 text-muted"
+                  />
+                </label>
+              </div>
+              <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-3">
+                <p>
+                  <span className="font-bold text-ink">Horários:</span> {selectedCourse.schedule}
+                </p>
+                <p>
+                  <span className="font-bold text-ink">Vagas:</span> {selectedCourse.places}{" "}
+                  disponíveis
+                </p>
+                <p>
+                  <span className="font-bold text-ink">Descrição:</span>{" "}
+                  {selectedCourse.description || "Sem descrição informada."}
+                </p>
+              </div>
+              {selectedCourse.request && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-lg bg-teal-soft px-3 py-2 text-xs font-bold text-teal-dark"
+                >
+                  Status da solicitação: {selectedCourse.request.status}
+                </p>
+              )}
+              {error && (
+                <div className="mt-3">
+                  <Toast kind="error">{error}</Toast>
                 </div>
               )}
-            {!enrollments[selectedCourse.id] && enrollmentIsOpen(selectedCourse.id) ? (
-              <button
-                disabled={enrollBusy}
-                onClick={() => {
-                  void enroll(selectedCourse.id)
-                }}
-                className="primary-button mt-6"
-              >
-                {enrollBusy ? "Enviando…" : "Confirmar solicitação de inscrição"}{" "}
-                <Icon name="arrow" className="size-5" />
-              </button>
-            ) : (
-              !enrollments[selectedCourse.id] && (
-                <button
-                  disabled
-                  className="mt-6 h-12 w-full cursor-not-allowed rounded-xl bg-slate-200 text-xs font-extrabold text-slate-500"
-                >
-                  Período encerrado
-                </button>
-              )
-            )}
-          </section>
-        </ModalFrame>
-      )}
+              {!selectedCourse.request && selectedCourse.open && (
+                <label className="mt-3 flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                    required
+                  />
+                  Li as informações do curso
+                </label>
+              )}
+            </>
+          ) : (
+            <p className="py-2 text-xs text-muted">
+              Selecione um curso aberto para consultar os detalhes e solicitar a inscrição.
+            </p>
+          )}
+          <div className="mt-3 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedId(null)
+                setConfirmed(false)
+                setError("")
+              }}
+              className="secondary-button h-10 px-4 text-xs"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                !selectedCourse || !selectedCourse.open || Boolean(selectedCourse.request) || busy
+              }
+              className="primary-button h-10 w-auto rounded-lg px-4 text-xs"
+            >
+              {busy ? "Enviando..." : "Solicitar inscrição"}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   )
 }
