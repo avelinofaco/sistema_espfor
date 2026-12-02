@@ -61,10 +61,9 @@ describe("domínio acadêmico", () => {
   })
   it("persiste curso e aprova inscrição de outro perfil após reiniciar módulos", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")
-    const { transactDemo } = await import("../src/mocks/legacyData")
-    await collectionRepository("courseData").create(course)
-    transactDemo((d) => {
-      d.mockEnrollmentPeriods[course.id] = { start: "2020-01-01", end: "2099-12-31" }
+    await collectionRepository("courseData").create({
+      ...course,
+      enrollmentPeriod: { start: "2020-01-01", end: "2099-12-31" },
     })
     vi.resetModules()
     const { requestEnrollment, reviewEnrollment } =
@@ -91,5 +90,31 @@ describe("domínio acadêmico", () => {
     storage.removeItem("espfor.demo.v1.mode")
     await expect(reviewEnrollment("Aluno", 1, "Aprovada")).rejects.toThrow()
     expect(readDemo()).toEqual(before)
+  })
+  it("valida vagas e períodos e mantém o vínculo ao editar um curso", async () => {
+    const { collectionRepository } = await import("../src/mocks/repositories/collections")
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const repo = collectionRepository("courseData")
+    const project = readDemo().projectData[0]
+    const linked: Course = {
+      ...course,
+      type: "Projeto",
+      projectId: project.id,
+      project: project.name,
+    }
+    await expect(repo.create({ ...linked, vacancies: 0 })).rejects.toThrow("vagas")
+    await expect(repo.create({ ...linked, end: "2019-12-31" })).rejects.toThrow("período")
+    await expect(
+      repo.create({ ...linked, enrollmentPeriod: { start: "2026-12-02", end: "2026-12-01" } }),
+    ).rejects.toThrow("inscrições")
+    expect(await repo.get(linked.id)).toBeNull()
+    await repo.create(linked)
+    const period = { start: "2026-12-01", end: "2026-12-10" }
+    await repo.update(linked.id, { ...linked, title: "Curso revisado", enrollmentPeriod: period })
+    expect(await repo.get(linked.id)).toMatchObject({
+      title: "Curso revisado",
+      projectId: project.id,
+    })
+    expect(readDemo().mockEnrollmentPeriods[linked.id]).toEqual(period)
   })
 })
