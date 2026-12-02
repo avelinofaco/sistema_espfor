@@ -377,18 +377,18 @@ export function Cursos() {
           </div>
         </div>
         <div className="mt-6 overflow-x-auto">
-          <div className="min-w-[44rem]">
-            <div className="grid grid-cols-[1.7fr_1fr_0.7fr_0.7fr_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-extrabold uppercase tracking-wider text-muted">
+          <div className="grid min-w-[54rem] grid-cols-5 gap-x-6 px-3">
+            <div className="col-span-full grid grid-cols-subgrid border-b border-slate-100 pb-3 text-xs font-extrabold uppercase tracking-wider text-muted">
               <span>Curso</span>
               <span>Vínculo</span>
-              <span>Carga horária</span>
-              <span>Vagas</span>
-              <span>Ação</span>
+              <span className="text-center">Carga horária</span>
+              <span className="text-center">Vagas</span>
+              <span className="text-center">Ação</span>
             </div>
             {visibleCourses.map((course) => (
               <div
                 key={course.id}
-                className="grid grid-cols-[1.7fr_1fr_0.7fr_0.7fr_auto] items-center gap-4 border-b border-slate-100 px-3 py-4 last:border-0"
+                className="col-span-full grid grid-cols-subgrid items-center border-b border-slate-100 py-4 last:border-0"
               >
                 <div className="flex items-center gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-brand-teal">
@@ -413,8 +413,10 @@ export function Cursos() {
                   </span>
                   <div className="mt-1 truncate text-xs text-muted">{course.project}</div>
                 </div>
-                <span className="text-xs font-bold">{course.hours}h</span>
-                <span className="text-xs font-bold">{course.vacancies} vagas</span>
+                <span className="text-center text-xs font-bold tabular-nums">{course.hours}h</span>
+                <span className="text-center text-xs font-bold tabular-nums">
+                  {course.vacancies} vagas
+                </span>
                 <button
                   onClick={() => {
                     setSelectedCourse(course)
@@ -429,7 +431,7 @@ export function Cursos() {
                   }}
                   aria-label={`Gerenciar ${course.title}`}
                   title={`Gerenciar ${course.title}`}
-                  className="rounded-xl bg-blue-soft px-4 py-2.5 text-xs font-extrabold text-brand-blue hover:bg-brand-blue hover:text-white"
+                  className="justify-self-center rounded-xl bg-blue-soft px-4 py-2.5 text-xs font-extrabold text-brand-blue hover:bg-brand-blue hover:text-white"
                 >
                   Gerenciar curso
                 </button>
