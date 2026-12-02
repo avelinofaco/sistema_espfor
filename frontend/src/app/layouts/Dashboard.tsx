@@ -225,7 +225,7 @@ export function Dashboard({
     <div className="min-h-screen bg-canvas text-ink">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-[80] focus:bg-white focus:p-3"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-80 focus:bg-white focus:p-3"
       >
         Pular para o conteúdo
       </a>
@@ -258,7 +258,9 @@ export function Dashboard({
             <Icon name="menu" />
           </button>
           <nav aria-label="Localização" className="min-w-0 truncate text-sm text-muted">
-            {user.profile} / {viewLabels[activeView]}
+            {activeView === "documents"
+              ? "Portal / Documentos"
+              : `${user.profile} / ${viewLabels[activeView]}`}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
             <div className="relative">
@@ -274,7 +276,7 @@ export function Dashboard({
                 )}
               </button>
               {notificationOpen && (
-                <div className="absolute right-[-3rem] sm:right-0 top-14 z-50 w-[min(20rem,calc(100vw-1rem))] animate-reveal rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="absolute-right-12 sm:right-0 top-14 z-50 w-[min(20rem,calc(100vw-1rem))] animate-reveal rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
                   <div className="flex items-center justify-between px-2 pb-3">
                     <div className="text-sm font-extrabold">Notificações</div>
                     <span className="badge badge-orange">{userNotifications.length}</span>

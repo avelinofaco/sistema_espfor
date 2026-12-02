@@ -2,7 +2,7 @@ import { ModalFrame } from "@/shared/ui/ModalFrame"
 import { saveDemoFile } from "@/mocks/storage/files"
 import { updateDemo } from "@/mocks/commands"
 import { insertDemo, nextDemoId } from "@/mocks/commands"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { PageHeading } from "@/shared/ui/PageHeading"
 import {
@@ -13,6 +13,8 @@ import {
   mockUploadedDocuments,
   mockDocumentRequests,
   mockDocumentArchive,
+  getDemoRevision,
+  subscribeDemo,
 } from "@/mocks/legacyData"
 import {
   AcademicDocumentRequest,
@@ -29,6 +31,7 @@ import {
 } from "@/features/overview/legacyHelpers"
 
 export function StudentDocumentsPage({ user }: { user: SessionUser }) {
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
   const [documentType, setDocumentType] = useState("Declaração de comparecimento")
   const [documentCourse, setDocumentCourse] = useState("Vigilância em Saúde e Atenção Primária")
   const [documentRequests, setDocumentRequests] = useState(() =>
@@ -47,6 +50,11 @@ export function StudentDocumentsPage({ user }: { user: SessionUser }) {
         .filter((item) => (item.userId ? item.userId === user.userId : item.student === user.name))
         .map((item) => [item.document, item.file]),
     ),
+  )
+  const uploadedIdentity = mockUploadedDocuments.find(
+    (item) =>
+      item.document === "Documento de identificação" &&
+      (item.userId ? item.userId === user.userId : item.student === user.name),
   )
   const records = [
     {
@@ -453,6 +461,7 @@ export function StudentDocumentsPage({ user }: { user: SessionUser }) {
                         userId: user.userId,
                         status: "Pendente",
                         sent: new Date().toISOString(),
+                        refusalReason: undefined,
                       })
                     } else {
                       insertDemo("mockUploadedDocuments", {
@@ -481,8 +490,16 @@ export function StudentDocumentsPage({ user }: { user: SessionUser }) {
                 {uploads[documentName] ?? "Clique para selecionar o arquivo"}
               </span>
               {uploads[documentName] && (
-                <span className="mt-3 inline-flex rounded-full bg-orange-soft px-2.5 py-1 text-[0.6rem] font-extrabold text-brand-orange">
-                  Aguardando validação
+                <span
+                  className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[0.6rem] font-extrabold ${
+                    uploadedIdentity?.status === "Validado"
+                      ? "bg-teal-soft text-teal-dark"
+                      : uploadedIdentity?.status === "Recusado"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-orange-soft text-brand-orange"
+                  }`}
+                >
+                  {uploadedIdentity?.status ?? "Pendente"}
                 </span>
               )}
             </label>
@@ -497,15 +514,36 @@ export function StudentDocumentsPage({ user }: { user: SessionUser }) {
       <section className="mt-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-card">
         <h2 className="text-base font-extrabold">Documentos enviados</h2>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4">
-            <span className="card-icon bg-teal-soft text-brand-teal">
-              <Icon name="check" />
-            </span>
-            <div>
-              <div className="text-xs font-bold">Documento de identificação</div>
-              <div className="mt-1 text-xs text-teal-dark">Validado pela Secretaria</div>
+          {uploadedIdentity ? (
+            <div className="flex items-start gap-3 rounded-2xl bg-slate-50 p-4">
+              <span
+                className={`card-icon ${
+                  uploadedIdentity.status === "Validado"
+                    ? "bg-teal-soft text-teal-dark"
+                    : uploadedIdentity.status === "Recusado"
+                      ? "bg-red-100 text-red-800"
+                      : "bg-orange-soft text-orange-dark"
+                }`}
+              >
+                <Icon name={uploadedIdentity.status === "Validado" ? "check" : "document"} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-bold">Documento de identificação</div>
+                <div className="mt-1 text-xs text-muted">
+                  Situação: <strong>{uploadedIdentity.status}</strong>
+                </div>
+                {uploadedIdentity.status === "Recusado" && uploadedIdentity.refusalReason && (
+                  <p className="mt-2 text-xs leading-5 text-red-800">
+                    Motivo da recusa: {uploadedIdentity.refusalReason}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <p className="rounded-2xl bg-slate-50 p-4 text-xs text-muted">
+              Você ainda não enviou seu documento de identificação.
+            </p>
+          )}
           <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4">
             <span className="card-icon bg-blue-soft text-brand-blue">
               <Icon name="certificate" />

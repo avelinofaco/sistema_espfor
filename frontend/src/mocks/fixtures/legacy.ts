@@ -367,7 +367,7 @@ export const mockUploadedDocuments: UploadedDocument[] = [
     student: "Ana Beatriz Lima",
     document: "Documento de identificação",
     file: "identidade-ana.pdf",
-    sent: "Hoje, 09:42",
+    sent: "2026-11-27T09:42:00",
     status: "Pendente",
   },
   {
@@ -375,7 +375,7 @@ export const mockUploadedDocuments: UploadedDocument[] = [
     student: "Bruno da Silva Rocha",
     document: "Documento de identificação",
     file: "identidade-bruno.pdf",
-    sent: "Ontem, 16:20",
+    sent: "2026-11-26T16:20:00",
     status: "Pendente",
   },
   {
@@ -383,7 +383,7 @@ export const mockUploadedDocuments: UploadedDocument[] = [
     student: "Camila Fernandes",
     document: "Documento de identificação",
     file: "documento-camila.jpg",
-    sent: "26 ago, 11:05",
+    sent: "2026-08-26T11:05:00",
     status: "Validado",
   },
 ]

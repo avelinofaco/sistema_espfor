@@ -184,6 +184,7 @@ export type UploadedDocument = {
   file: string
   sent: string
   status: UploadedDocumentStatus
+  refusalReason?: string
 }
 
 export type CourseMaterial = {

@@ -4,9 +4,8 @@ import { useDemoPreference } from "@/shared/lib/useDemoPreference"
 import { can } from "@/app/router/permissions"
 import { updateDemo, replaceDemo } from "@/mocks/commands"
 import { insertDemo, writeDemo, nextCertificateRegistration, nextDemoId } from "@/mocks/commands"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { Icon } from "@/shared/ui/Icon"
-import { PageHeading } from "@/shared/ui/PageHeading"
 import {
   mockRegistrationRequests,
   systemState,
@@ -15,6 +14,8 @@ import {
   mockUploadedDocuments,
   mockDocumentRequests,
   mockDocumentArchive,
+  getDemoRevision,
+  subscribeDemo,
 } from "@/mocks/legacyData"
 import {
   AcademicDocumentRequest,
@@ -30,15 +31,45 @@ import {
   lectureCertificateContent,
 } from "@/features/overview/legacyHelpers"
 
+function formatDocumentSent(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return value
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("pt-BR").format(date)
+}
+
+function documentFormat(file: string) {
+  const extension = file.split(".").pop()
+  return extension && extension !== file ? extension.toUpperCase() : "Arquivo"
+}
+
 export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
-  const [documents, setDocuments] = useState(mockUploadedDocuments)
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
+  const documents = mockUploadedDocuments
+  const initialDocument =
+    mockUploadedDocuments.find((item) => item.status === "Pendente") ?? mockUploadedDocuments[0]
+  const [statusFilter, setStatusFilter] = useState<UploadedDocumentStatus | "Todos">("Todos")
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false)
+  const [studentSearch, setStudentSearch] = useState("")
+  const [selectedDocumentId, setSelectedDocumentId] = useState<number | null>(
+    () => initialDocument?.id ?? null,
+  )
+  const [decision, setDecision] = useState<"Validar" | "Recusar">(() =>
+    initialDocument?.status === "Recusado" ? "Recusar" : "Validar",
+  )
+  const [documentReason, setDocumentReason] = useState(initialDocument?.refusalReason ?? "")
+  const [validationError, setValidationError] = useState("")
   const [academicRequests, setAcademicRequests] = useState(() => [...mockDocumentRequests])
   const [selectedAcademicRequest, setSelectedAcademicRequest] =
     useState<AcademicDocumentRequest | null>(null)
   const [rejectionReason, setRejectionReason] = useState("")
-  const [selectedDocument, setSelectedDocument] = useState<
-    (typeof mockUploadedDocuments)[number] | null
-  >(null)
+  const selectedDocument = documents.find((item) => item.id === selectedDocumentId) ?? null
+  const visibleDocuments = documents.filter((item) => {
+    const matchesStatus = statusFilter === "Todos" || item.status === statusFilter
+    const matchesStudent = item.student
+      .toLocaleLowerCase("pt-BR")
+      .includes(studentSearch.trim().toLocaleLowerCase("pt-BR"))
+    return matchesStatus && matchesStudent
+  })
   const [officialTemplates, setOfficialTemplates] = useDemoPreference("official-templates", [
     {
       id: 1,
@@ -64,68 +95,270 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
           : !template.name.includes("Certificado"),
       )
     : null
-  const updateStatus = (id: number, status: UploadedDocumentStatus) => {
+  const updateStatus = (id: number, status: UploadedDocumentStatus, reason: string) => {
     if (!can("document.validate", profile)) return
-    updateDemo("mockUploadedDocuments", (row) => row.id === id, { status })
-    setDocuments((current) => current.map((item) => (item.id === id ? { ...item, status } : item)))
+    updateDemo("mockUploadedDocuments", (row) => row.id === id, {
+      status,
+      refusalReason: status === "Recusado" ? reason.trim() : undefined,
+    })
   }
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeading
-        eyebrow="Secretaria acadêmica"
-        title="Validação de documentação"
-        description="Analise os arquivos enviados pelos alunos e mantenha os cadastros acadêmicos regularizados."
-        action={
-          <span className="badge badge-orange">
-            {documents.filter((item) => item.status === "Pendente").length} análises pendentes
-          </span>
-        }
-      />
-      <section className="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-card sm:p-7">
-        <div className="overflow-x-auto">
-          <div className="min-w-[42rem]">
-            <div className="grid grid-cols-[1.2fr_1.2fr_0.7fr_0.6fr_auto] gap-4 border-b-2 border-ink/10 px-3 pb-3 text-xs font-extrabold uppercase tracking-wider text-ink">
-              <span>Aluno</span>
-              <span>Documento</span>
-              <span>Envio</span>
-              <span>Situação</span>
-              <span>Visualização</span>
-            </div>
-            {documents.map((item) => (
-              <div
-                key={item.id}
-                className="grid grid-cols-[1.2fr_1.2fr_0.7fr_0.6fr_auto] items-center gap-4 border-b border-slate-100 px-3 py-4 last:border-0"
-              >
-                <span className="text-xs font-extrabold">{item.student}</span>
-                <span>
-                  <span className="block text-xs font-semibold text-ink">{item.document}</span>
-                  <span className="mt-1 block truncate text-[0.6rem] text-muted">{item.file}</span>
-                </span>
-                <span className="text-xs text-muted">{item.sent}</span>
-                <span
-                  className={`justify-self-start rounded-full px-2.5 py-1 text-[0.6rem] font-extrabold ${
-                    item.status === "Validado"
-                      ? "bg-teal-soft text-teal-dark"
-                      : item.status === "Recusado"
-                        ? "bg-orange-soft text-brand-orange"
-                        : "bg-blue-soft text-brand-blue"
+      <div>
+        <div className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-teal-dark">
+          DOCUMENTOS
+        </div>
+        <h1 className="text-3xl font-extrabold tracking-[-0.02em]">Documentos de identificação</h1>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Confira os arquivos enviados pelos alunos.
+        </p>
+      </div>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={filterMenuOpen}
+            onClick={() => setFilterMenuOpen((open) => !open)}
+            className="h-11 rounded-xl bg-orange-dark px-4 text-sm font-extrabold text-white hover:bg-orange-dark"
+          >
+            Filtrar pendentes
+            {statusFilter !== "Todos" && (
+              <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-xs">
+                {statusFilter}
+              </span>
+            )}
+          </button>
+          {filterMenuOpen && (
+            <div className="absolute left-0 top-12 z-10 min-w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+              {(["Todos", "Pendente", "Validado", "Recusado"] as const).map((status) => (
+                <button
+                  type="button"
+                  key={status}
+                  onClick={() => {
+                    setStatusFilter(status)
+                    setFilterMenuOpen(false)
+                  }}
+                  className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50 ${
+                    statusFilter === status ? "font-extrabold text-teal-dark" : "text-ink"
                   }`}
                 >
-                  {item.status}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setSelectedDocument(item)}
-                    className="rounded-lg bg-blue-soft px-3 text-xs font-bold text-brand-blue"
-                  >
-                    Visualizar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                  {status}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+        <label className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-brand-teal bg-white px-3 sm:w-64">
+          <Icon name="search" className="size-4 shrink-0 text-teal-dark" />
+          <input
+            value={studentSearch}
+            onChange={(event) => setStudentSearch(event.target.value)}
+            placeholder="Buscar aluno"
+            aria-label="Buscar aluno"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
+          />
+        </label>
+      </div>
+      <section aria-label="Resumo de documentos" className="mt-4 grid gap-3 sm:grid-cols-3">
+        {(
+          [
+            ["Pendentes", "Pendente", "border-brand-orange"],
+            ["Validados", "Validado", "border-brand-teal"],
+            ["Recusados", "Recusado", "border-brand-orange"],
+          ] as const
+        ).map(([label, status, border]) => (
+          <div
+            key={status}
+            className={`rounded-xl border border-slate-200 border-t-2 ${border} bg-white p-4`}
+          >
+            <div className="text-xs font-semibold text-muted">{label}</div>
+            <div className="mt-1 text-2xl font-extrabold">
+              {documents.filter((item) => item.status === status).length}
+            </div>
+          </div>
+        ))}
+      </section>
+      <section className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-extrabold">Registros</h2>
+          <span className="text-xs text-muted">{visibleDocuments.length} registros</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-164 border-collapse text-left text-xs">
+            <thead className="bg-slate-50 text-[0.65rem] font-bold text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-3">
+                  Aluno
+                </th>
+                <th scope="col" className="px-3 py-3">
+                  Documento
+                </th>
+                <th scope="col" className="px-3 py-3">
+                  Enviado em
+                </th>
+                <th scope="col" className="px-3 py-3">
+                  Situação
+                </th>
+                <th scope="col" className="px-3 py-3">
+                  Ação
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleDocuments.map((item) => (
+                <tr key={item.id} className="border-t border-slate-100">
+                  <td className="px-3 py-3 font-semibold">{item.student}</td>
+                  <td className="px-3 py-3">
+                    {item.document} ({documentFormat(item.file)})
+                  </td>
+                  <td className="px-3 py-3 text-muted">{formatDocumentSent(item.sent)}</td>
+                  <td className="px-3 py-3">
+                    <span
+                      className={`inline-flex rounded-full px-2 py-1 text-[0.65rem] font-bold ${
+                        item.status === "Validado"
+                          ? "bg-teal-soft text-teal-dark"
+                          : item.status === "Recusado"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-orange-soft text-orange-dark"
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDocumentId(item.id)
+                        setDecision(item.status === "Recusado" ? "Recusar" : "Validar")
+                        setDocumentReason(item.refusalReason ?? "")
+                        setValidationError("")
+                      }}
+                      className="font-bold text-teal-dark underline underline-offset-2"
+                    >
+                      {item.status === "Pendente" ? "Visualizar" : "Detalhes"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {visibleDocuments.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                    Nenhum documento encontrado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-extrabold">Confirmar validação</h2>
+          <span className="text-xs text-muted">Detalhe / formulário</span>
+        </div>
+        {selectedDocument ? (
+          <form
+            className="p-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!can("document.validate", profile)) return
+              if (decision === "Recusar" && !documentReason.trim()) {
+                setValidationError("Informe o motivo da recusa antes de confirmar.")
+                return
+              }
+              try {
+                updateStatus(
+                  selectedDocument.id,
+                  decision === "Validar" ? "Validado" : "Recusado",
+                  documentReason,
+                )
+                setValidationError("")
+              } catch (error) {
+                window.alert(String(error))
+              }
+            }}
+          >
+            <div className="flex min-h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
+              <DemoFilePreview fileId={selectedDocument.fileId} name={selectedDocument.file} />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label>
+                <span className="field-label">Aluno</span>
+                <input
+                  readOnly
+                  value={selectedDocument.student}
+                  className="compact-input bg-slate-100"
+                />
+              </label>
+              <label>
+                <span className="field-label">Arquivo</span>
+                <input
+                  readOnly
+                  value={selectedDocument.file}
+                  className="compact-input bg-slate-100"
+                />
+              </label>
+              <label>
+                <span className="field-label">Decisão</span>
+                <select
+                  value={decision}
+                  onChange={(event) => {
+                    setDecision(event.target.value as "Validar" | "Recusar")
+                    setValidationError("")
+                  }}
+                  className="compact-input"
+                >
+                  <option value="Validar">Validar</option>
+                  <option value="Recusar">Recusar</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2">
+                <span className="field-label">Motivo</span>
+                <textarea
+                  value={documentReason}
+                  onChange={(event) => {
+                    setDocumentReason(event.target.value)
+                    setValidationError("")
+                  }}
+                  placeholder="Digite aqui"
+                  aria-invalid={Boolean(validationError)}
+                  aria-describedby={validationError ? "document-validation-error" : undefined}
+                  className="form-textarea min-h-20 rounded-lg"
+                />
+              </label>
+            </div>
+            {validationError && (
+              <p id="document-validation-error" role="alert" className="mt-2 text-sm text-red-800">
+                {validationError}
+              </p>
+            )}
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDocumentId(null)
+                  setDocumentReason("")
+                  setValidationError("")
+                }}
+                className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="h-10 rounded-lg bg-orange-dark px-4 text-sm font-extrabold text-white"
+              >
+                Confirmar validação
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="p-6 text-center text-sm text-muted">
+            Selecione um registro para analisar o documento.
+          </p>
+        )}
       </section>
       {academicRequests.length > 0 && (
         <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-card sm:p-7">
@@ -597,86 +830,6 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                 <div className="mx-auto mt-12 h-px w-48 bg-slate-300" />
                 <div className="mt-2 text-xs font-bold">Assinatura da Secretaria</div>
               </div>
-            </div>
-          </section>
-        </ModalFrame>
-      )}
-      {selectedDocument && (
-        <ModalFrame label="Validar documento" onClose={() => setSelectedDocument(null)}>
-          <section className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
-            <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-start">
-              <div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-brand-blue">
-                  Documento enviado pelo aluno
-                </div>
-                <h2 className="mt-2 text-2xl font-extrabold">{selectedDocument.document}</h2>
-                <p className="mt-1 text-xs text-muted">
-                  {selectedDocument.student} · {selectedDocument.file}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedDocument(null)}
-                className="self-start rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold"
-              >
-                Fechar
-              </button>
-            </div>
-            <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
-              <div className="flex min-h-[28rem] items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 p-6">
-                <DemoFilePreview fileId={selectedDocument.fileId} name={selectedDocument.file} />
-              </div>
-              <aside className="rounded-2xl border border-slate-200 p-5">
-                <h3 className="text-sm font-extrabold">Análise</h3>
-                <div className="mt-5 space-y-4 text-xs">
-                  <div>
-                    <div className="text-xs text-muted">Aluno</div>
-                    <div className="mt-1 font-bold">{selectedDocument.student}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-muted">Data do envio</div>
-                    <div className="mt-1 font-bold">{selectedDocument.sent}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-muted">Situação</div>
-                    <span
-                      className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-xs font-extrabold ${
-                        selectedDocument.status === "Validado"
-                          ? "bg-teal-soft text-teal-dark"
-                          : "bg-orange-soft text-brand-orange"
-                      }`}
-                    >
-                      {selectedDocument.status}
-                    </span>
-                  </div>
-                </div>
-                <label className="mt-6 block">
-                  <span className="field-label">Observação da análise</span>
-                  <textarea
-                    className="form-textarea min-h-24"
-                    placeholder="Registre uma observação, se necessário"
-                  />
-                </label>
-                <div className="mt-5 space-y-2">
-                  <button
-                    onClick={() => {
-                      updateStatus(selectedDocument.id, "Validado")
-                      setSelectedDocument(null)
-                    }}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-teal text-xs font-extrabold text-white"
-                  >
-                    <Icon name="check" className="size-4" /> Validar documento
-                  </button>
-                  <button
-                    onClick={() => {
-                      updateStatus(selectedDocument.id, "Recusado")
-                      setSelectedDocument(null)
-                    }}
-                    className="flex h-11 w-full items-center justify-center rounded-xl bg-orange-soft text-xs font-extrabold text-brand-orange"
-                  >
-                    Recusar documento
-                  </button>
-                </div>
-              </aside>
             </div>
           </section>
         </ModalFrame>
