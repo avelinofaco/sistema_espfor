@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, useSyncExternalStore } from "react"
 import { requestEnrollment } from "@/features/enrollment/services"
 import { Toast } from "@/shared/ui/Toast"
 import { ModalFrame } from "@/shared/ui/ModalFrame"
@@ -7,7 +7,14 @@ import { insertDemo, nextDemoId } from "@/mocks/commands"
 import { useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { PageHeading } from "@/shared/ui/PageHeading"
-import { catalogCourses, courseData, mockEnrollmentRequests, systemState } from "@/mocks/legacyData"
+import {
+  catalogCourses,
+  courseData,
+  getDemoRevision,
+  mockEnrollmentRequests,
+  subscribeDemo,
+  systemState,
+} from "@/mocks/legacyData"
 import { SessionUser } from "@/shared/types"
 import {
   enrollmentIsOpen,
@@ -16,6 +23,7 @@ import {
 } from "@/features/overview/legacyHelpers"
 
 export function CursosAluno({ user }: { user: SessionUser }) {
+  useSyncExternalStore(subscribeDemo, getDemoRevision)
   const studentCatalogCourses = courseData.map((course) => {
     const existing = catalogCourses.find((item) => item.title === course.title)
     return {
@@ -40,34 +48,19 @@ export function CursosAluno({ user }: { user: SessionUser }) {
     }
   })
   const [query, setQuery] = useState("")
-  const [enrollments, setEnrollments] = useState<
-    Record<string, "pending" | "confirmed" | "rejected">
-  >(() =>
-    Object.fromEntries(
-      studentCatalogCourses.flatMap((course) => {
-        const request = mockEnrollmentRequests.find(
-          (item) =>
-            (item.userId ? item.userId === user.userId : item.student === user.name) &&
-            (item.courseId ? item.courseId === course.id : item.course === course.title),
-        )
-        return request
-          ? [
-              [
-                course.id,
-                request.status === "Aprovada"
-                  ? "confirmed"
-                  : request.status === "Recusada"
-                    ? "rejected"
-                    : "pending",
-              ],
-            ]
-          : []
-      }),
-    ),
-  )
   const [selectedCourse, setSelectedCourse] = useState<
     (typeof studentCatalogCourses)[number] | null
   >(null)
+  const enrollments = Object.fromEntries(
+    studentCatalogCourses.flatMap((course) => {
+      const request = mockEnrollmentRequests.find(
+        (item) =>
+          (item.userId ? item.userId === user.userId : item.student === user.name) &&
+          (item.courseId ? item.courseId === course.id : item.course === course.title),
+      )
+      return request ? [[course.id, request]] : []
+    }),
+  )
   const [presenceFeedback, setPresenceFeedback] = useState("")
   const visibleCourses = studentCatalogCourses.filter((course) =>
     `${course.title} ${course.category}`
@@ -85,7 +78,6 @@ export function CursosAluno({ user }: { user: SessionUser }) {
     setEnrollError("")
     try {
       await requestEnrollment(user, courseId)
-      setEnrollments((current) => ({ ...current, [courseId]: "pending" }))
       setSelectedCourse(null)
     } catch (error) {
       setEnrollError(error instanceof Error ? error.message : String(error))
@@ -130,7 +122,15 @@ export function CursosAluno({ user }: { user: SessionUser }) {
       </div>
       <section className="mt-7 grid gap-5 md:grid-cols-2">
         {visibleCourses.map((course) => {
-          const status = enrollments[course.id]
+          const enrollment = enrollments[course.id]
+          const status =
+            enrollment?.status === "Aprovada"
+              ? "confirmed"
+              : enrollment?.status === "Recusada"
+                ? "rejected"
+                : enrollment
+                  ? "pending"
+                  : undefined
           return (
             <article
               key={course.id}
@@ -189,9 +189,12 @@ export function CursosAluno({ user }: { user: SessionUser }) {
                       <Icon name="check" className="size-4" /> Inscrição confirmada
                     </span>
                   ) : status === "rejected" ? (
-                    <span className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
-                      Inscrição recusada
-                    </span>
+                    <div className="flex-1 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+                      <div className="font-bold">Inscrição recusada</div>
+                      {enrollment?.refusalReason && (
+                        <div className="mt-1 text-xs">Motivo: {enrollment.refusalReason}</div>
+                      )}
+                    </div>
                   ) : enrollmentIsOpen(course.id) ? (
                     <button
                       onClick={() => setSelectedCourse(course)}
@@ -248,7 +251,7 @@ export function CursosAluno({ user }: { user: SessionUser }) {
               A solicitação não garante a vaga. A inscrição será efetivada somente após a
               confirmação da Secretaria.
             </div>
-            {enrollments[selectedCourse.id] === "confirmed" &&
+            {enrollments[selectedCourse.id]?.status === "Aprovada" &&
               systemState.activeAttendanceForm?.course === selectedCourse.title && (
                 <div className="mt-4 rounded-2xl border border-brand-teal/20 bg-teal-soft p-4">
                   <div className="text-xs font-extrabold text-teal-dark">

@@ -56,6 +56,32 @@ describe("domínio acadêmico", () => {
     )
     expect(readDemo().mockUserNotifications.some((n) => n.userId === student.userId)).toBe(true)
   })
+  it("exige e persiste o motivo ao recusar uma inscrição", async () => {
+    const rejectionCourse = { ...course, id: "course-rejection" }
+    const { collectionRepository } = await import("../src/mocks/repositories/collections")
+    const { transactDemo } = await import("../src/mocks/legacyData")
+    await collectionRepository("courseData").create(rejectionCourse)
+    transactDemo((draft) => {
+      draft.mockEnrollmentPeriods[rejectionCourse.id] = {
+        start: "2020-01-01",
+        end: "2099-12-31",
+      }
+    })
+
+    const { requestEnrollment, reviewEnrollment } =
+      await import("../src/features/enrollment/services")
+    const request = await requestEnrollment(student, rejectionCourse.id)
+    await expect(reviewEnrollment("Secretária", request.id, "Recusada", "  ")).rejects.toThrow(
+      "motivo",
+    )
+    await reviewEnrollment("Secretária", request.id, "Recusada", "  Documentação incompleta  ")
+
+    vi.resetModules()
+    const { readDemo } = await import("../src/mocks/legacyData")
+    const savedRequest = readDemo().mockEnrollmentRequests.find((row) => row.id === request.id)
+    expect(savedRequest?.status).toBe("Recusada")
+    expect(savedRequest?.refusalReason).toBe("Documentação incompleta")
+  })
   it("falha simulada e papel indevido não gravam", async () => {
     const { collectionRepository } = await import("../src/mocks/repositories/collections")
     const { readDemo } = await import("../src/mocks/legacyData")

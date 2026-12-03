@@ -73,10 +73,11 @@ export async function reviewEnrollment(
     if (status === "Recusada" && !reason.trim()) throw Error("Informe o motivo da recusa.")
     request.status = status
     request.courseId = course.id
+    request.refusalReason = status === "Recusada" ? reason.trim() : undefined
     const message =
       status === "Aprovada"
         ? `Sua inscrição em ${course.title} foi aprovada pela Secretaria.`
-        : `Sua inscrição em ${course.title} foi recusada. Motivo: ${reason}`
+        : `Sua inscrição em ${course.title} foi recusada. Motivo: ${request.refusalReason}`
     draft.mockUserNotifications.unshift({
       id: nextDemoId(),
       requestId: id,

@@ -145,6 +145,7 @@ export type EnrollmentRequest = {
   course: string
   requested: string
   status: EnrollmentStatus
+  refusalReason?: string
 }
 
 export type CatalogCourse = {

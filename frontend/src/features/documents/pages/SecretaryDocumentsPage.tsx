@@ -85,7 +85,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
       />
       <section className="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-card sm:p-7">
         <div className="overflow-x-auto">
-          <div className="min-w-[42rem]">
+          <div className="min-w-164">
             <div className="grid grid-cols-[1.2fr_1.2fr_0.7fr_0.6fr_auto] gap-4 border-b-2 border-ink/10 px-3 pb-3 text-xs font-extrabold uppercase tracking-wider text-ink">
               <span>Aluno</span>
               <span>Documento</span>
