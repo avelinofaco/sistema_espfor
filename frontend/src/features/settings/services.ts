@@ -1,7 +1,7 @@
 import { requireAction } from "@/app/router/permissions"
 import { readDemo, transactDemo } from "@/mocks/legacyData"
 import type { Profile } from "@/shared/types"
-import type { AuxiliaryCategory, AuxiliaryItem } from "./types"
+import type { AuxiliaryCategory, AuxiliaryItem, InstitutionalSettings } from "./types"
 
 export const auxiliaryCategoryLabels: Record<AuxiliaryCategory, string> = {
   healthUnits: "Unidades de saúde",
@@ -48,5 +48,29 @@ export function deleteAuxiliaryItem(actor: Profile, id: string): void {
     const index = draft.auxiliaryItems.findIndex((item) => item.id === id)
     if (index === -1) throw Error("Item não encontrado.")
     draft.auxiliaryItems.splice(index, 1)
+  })
+}
+
+export const institutionalNameMaxLength = 80
+export const institutionalAcronymMaxLength = 15
+
+/** Parâmetros atuais para formulários e modelos de documentos. */
+export function getInstitutionalSettings(): InstitutionalSettings {
+  return readDemo().institutionalSettings
+}
+export function saveInstitutionalSettings(actor: Profile, input: InstitutionalSettings): void {
+  requireAction("system.write", actor)
+  const settings = Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, value.trim()]),
+  ) as InstitutionalSettings
+  if (!settings.name || !settings.acronym || !settings.email || !settings.managerName)
+    throw Error("Informe nome, sigla, e-mail e responsável.")
+  if (settings.name.length > institutionalNameMaxLength)
+    throw Error(`O nome deve ter no máximo ${institutionalNameMaxLength} caracteres.`)
+  if (settings.acronym.length > institutionalAcronymMaxLength)
+    throw Error(`A sigla deve ter no máximo ${institutionalAcronymMaxLength} caracteres.`)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(settings.email)) throw Error("Informe um e-mail válido.")
+  transactDemo((draft) => {
+    draft.institutionalSettings = settings
   })
 }

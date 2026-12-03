@@ -7,3 +7,16 @@ export type AuxiliaryItem = {
   name: string
   active: boolean
 }
+
+export type InstitutionalSettings = {
+  name: string
+  acronym: string
+  address: string
+  email: string
+  phone: string
+  managerName: string
+  managerRole: string
+  header: string
+  footer: string
+  logo: string
+}
