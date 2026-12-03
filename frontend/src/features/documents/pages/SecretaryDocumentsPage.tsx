@@ -161,6 +161,24 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                   <div>
                     <strong className="text-ink">Curso:</strong> {request.course}
                   </div>
+                  {request.protocol && (
+                    <div>
+                      <strong className="text-ink">Protocolo:</strong> {request.protocol}
+                    </div>
+                  )}
+                  {request.requestedAt && (
+                    <div>
+                      <strong className="text-ink">Solicitado em:</strong>{" "}
+                      {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(
+                        new Date(request.requestedAt),
+                      )}
+                    </div>
+                  )}
+                  {request.observation && (
+                    <div className="sm:col-span-2">
+                      <strong className="text-ink">Observação:</strong> {request.observation}
+                    </div>
+                  )}
                 </div>
                 {request.status === "Pendente" ? (
                   <button
@@ -225,6 +243,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                 id: nextDemoId(),
                 requestId: selectedAcademicRequest.id,
                 user: selectedAcademicRequest.student,
+                userId: selectedAcademicRequest.userId,
                 title: "Documento disponível",
                 message: `${selectedAcademicRequest.type} gerado com o modelo oficial e enviado pela Secretaria.`,
                 downloadTitle: selectedAcademicRequest.type,
@@ -385,12 +404,16 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                     updateDemo(
                       "mockDocumentRequests",
                       (row) => row.id === selectedAcademicRequest.id,
-                      { status: "Recusado" },
+                      { status: "Recusado", rejectionReason: rejectionReason.trim() },
                     )
                     setAcademicRequests((current) =>
                       current.map((item) =>
                         item.id === selectedAcademicRequest.id
-                          ? { ...item, status: "Recusado" }
+                          ? {
+                              ...item,
+                              status: "Recusado",
+                              rejectionReason: rejectionReason.trim(),
+                            }
                           : item,
                       ),
                     )
@@ -398,6 +421,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                       id: nextDemoId(),
                       requestId: selectedAcademicRequest.id,
                       user: selectedAcademicRequest.student,
+                      userId: selectedAcademicRequest.userId,
                       title: "Solicitação de documento recusada",
                       message: rejectionReason,
                     })

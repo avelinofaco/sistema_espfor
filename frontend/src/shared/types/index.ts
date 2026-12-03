@@ -284,6 +284,10 @@ export type AcademicDocumentRequest = {
   id: number
   userId?: string
   courseId?: string
+  protocol?: string
+  requestedAt?: string
+  observation?: string
+  rejectionReason?: string
   student: string
   cpf: string
   enrollment: string
