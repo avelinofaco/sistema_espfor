@@ -13,6 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe("ADM-02: parâmetros institucionais", () => {
   it("valida, autoriza e persiste os dados para outros módulos", async () => {
     const service = await import("../src/features/settings/services")
+    expect(service.getInstitutionalSettings().logo).toBe("/espfor.jpg")
     const input = {
       ...service.getInstitutionalSettings(),
       name: " Escola Exemplo ",
@@ -55,5 +56,6 @@ describe("ADM-02: parâmetros institucionais", () => {
     const restored = await import("../src/mocks/legacyData")
     expect(restored.readDemo().projectData[0].name).toBe("Projeto existente")
     expect(restored.readDemo().institutionalSettings.acronym).toBe("ESPFOR")
+    expect(restored.readDemo().institutionalSettings.logo).toBe("/espfor.jpg")
   })
 })

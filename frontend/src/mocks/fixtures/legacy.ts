@@ -644,5 +644,5 @@ export const institutionalSettings: InstitutionalSettings = {
   managerRole: "",
   header: "",
   footer: "",
-  logo: "",
+  logo: "/espfor.jpg",
 }
