@@ -60,10 +60,10 @@ export function Sidebar({
           (desktopOpen ? " lg:translate-x-0" : " lg:-translate-x-full")
         }`}
       >
-        <div className="px-2 [&_*]:text-white">
+        <div className="shrink-0 px-2 [&_*]:text-white">
           <Brand />
         </div>
-        <nav className="mt-12 flex-1 space-y-1">
+        <nav className="mt-12 flex-[1_0_auto] space-y-1">
           {visibleNavigation.map((item) => (
             <button
               key={item.label}
@@ -100,7 +100,7 @@ export function Sidebar({
             </button>
           ))}
         </nav>
-        <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+        <div className="mt-4 shrink-0 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
           <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-brand-teal/20 text-brand-teal">
             <Icon name="help" className="size-5" />
           </div>
@@ -117,7 +117,7 @@ export function Sidebar({
         </div>
         <button
           onClick={onLogout}
-          className="mt-3 flex h-11 w-full items-center gap-3 rounded-xl px-4 text-xs font-bold text-white/55 transition hover:bg-brand-orange/15 hover:text-brand-orange"
+          className="mt-3 flex h-11 w-full shrink-0 items-center gap-3 rounded-xl px-4 text-xs font-bold text-white/55 transition hover:bg-brand-orange/15 hover:text-brand-orange"
         >
           <Icon name="arrow" className="size-4 rotate-180" />
           Sair do sistema

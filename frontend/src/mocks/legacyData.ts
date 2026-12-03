@@ -4,6 +4,7 @@ import { createStore, clone } from "./storage/store"
 export * from "./fixtures/legacy"
 const collections = {
   auxiliaryItems: fixtures.auxiliaryItems,
+  institutionalSettings: fixtures.institutionalSettings,
   courseData: fixtures.courseData,
   projectData: fixtures.projectData,
   mockRegistrationRequests: fixtures.mockRegistrationRequests,
@@ -80,9 +81,13 @@ const store = createStore({
           stored.version === 1 &&
           stored.data &&
           typeof stored.data === "object" &&
-          !("auxiliaryItems" in stored.data)
+          (!("auxiliaryItems" in stored.data) ||
+            !("institutionalSettings" in stored.data))
         ) {
-          stored.data.auxiliaryItems = clone(seed.auxiliaryItems)
+          if (!("auxiliaryItems" in stored.data))
+            stored.data.auxiliaryItems = clone(seed.auxiliaryItems)
+          if (!("institutionalSettings" in stored.data))
+            stored.data.institutionalSettings = clone(seed.institutionalSettings)
           return JSON.stringify(stored)
         }
       } catch {

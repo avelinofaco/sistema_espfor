@@ -1,3 +1,4 @@
+import { InstitutionalBrandProvider } from "@/features/settings/InstitutionalBrandProvider"
 import { AcademicProvider } from "@/app/providers/AcademicProvider"
 import {
   BrowserRouter,
@@ -104,9 +105,11 @@ function AppRoutes() {
 export function AppRouter() {
   return (
     <AcademicProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <InstitutionalBrandProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </InstitutionalBrandProvider>
     </AcademicProvider>
   )
 }

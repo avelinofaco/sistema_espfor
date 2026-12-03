@@ -1,3 +1,4 @@
+import { getInstitutionalSettings } from "@/features/settings/services"
 import { ModalFrame } from "@/shared/ui/ModalFrame"
 import { DemoFilePreview } from "../components/DemoFilePreview"
 import { useDemoPreference } from "@/shared/lib/useDemoPreference"
@@ -195,9 +196,10 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
                 ? nextCertificateRegistration()
                 : undefined
 
-              const content = `${selectedAcademicRequest.type.toUpperCase()}\n${selectedAcademicRequest.issuance}\n${
+              const institution = getInstitutionalSettings()
+              const content = `${[institution.header, institution.name, institution.acronym].filter(Boolean).join("\n")}\n\n${selectedAcademicRequest.type.toUpperCase()}\n${selectedAcademicRequest.issuance}\n${
                 registrationNumber ? `Número de Registro: #${registrationNumber}` : ""
-              }\n\nAluno: ${selectedAcademicRequest.student}\nCPF: ${selectedAcademicRequest.cpf}\nMatrícula: ${selectedAcademicRequest.enrollment}\nCurso: ${selectedAcademicRequest.course}\nFrequência: ${selectedAcademicRequest.attendance}%\nMédia: ${selectedAcademicRequest.grade}\nSituação: ${selectedAcademicRequest.situation}\n\nDocumento gerado a partir do modelo oficial ${requestedOfficialTemplate?.name ?? "cadastrado"}.\nESPFOR`
+              }\n\nAluno: ${selectedAcademicRequest.student}\nCPF: ${selectedAcademicRequest.cpf}\nMatrícula: ${selectedAcademicRequest.enrollment}\nCurso: ${selectedAcademicRequest.course}\nFrequência: ${selectedAcademicRequest.attendance}%\nMédia: ${selectedAcademicRequest.grade}\nSituação: ${selectedAcademicRequest.situation}\n\nDocumento gerado a partir do modelo oficial ${requestedOfficialTemplate?.name ?? "cadastrado"}.\n\n${[institution.managerName, institution.managerRole, institution.footer].filter(Boolean).join("\n")}`
               updateDemo("mockDocumentRequests", (row) => row.id === selectedAcademicRequest.id, {
                 status: "Aprovado",
                 registrationNumber,

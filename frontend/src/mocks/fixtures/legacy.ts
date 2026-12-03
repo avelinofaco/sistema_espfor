@@ -1,4 +1,4 @@
-import type { AuxiliaryItem } from "@/features/settings/types"
+import type { AuxiliaryItem, InstitutionalSettings } from "@/features/settings/types"
 import {
   AcademicDocumentRequest,
   AppSystemState,
@@ -633,3 +633,16 @@ export const auxiliaryItems: AuxiliaryItem[] = [
   { id: "assessment-prova", category: "assessmentTypes", name: "Prova", active: true },
   { id: "assessment-trabalho", category: "assessmentTypes", name: "Trabalho", active: true },
 ]
+
+export const institutionalSettings: InstitutionalSettings = {
+  name: "Escola de Saúde Pública de Fortaleza",
+  acronym: "ESPFOR",
+  address: "",
+  email: "espfor@sms.fortaleza.ce.gov.br",
+  phone: "0800.285.0880",
+  managerName: "",
+  managerRole: "",
+  header: "",
+  footer: "",
+  logo: "/espfor.jpg",
+}
