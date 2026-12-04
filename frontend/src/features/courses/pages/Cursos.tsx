@@ -15,11 +15,17 @@ import {
   mockEnrollmentRequests,
 } from "@/mocks/legacyData"
 import { Course, IconName } from "@/shared/types"
-import { projectStatus } from "@/features/overview/legacyHelpers"
+import { validDateRange } from "@/shared/lib/dates"
+import {
+  enrollmentIsOpen,
+  enrollmentPeriodLabel,
+  projectStatus,
+} from "@/features/overview/legacyHelpers"
 
 export function Cursos() {
   const [showForm, setShowForm] = useState(false)
-  const [association, setAssociation] = useState<"project" | "standalone">("project")
+  const [association, setAssociation] = useState<"project" | "standalone">("standalone")
+  const [formError, setFormError] = useState("")
   const repository = useCourses()
   const courses = repository.rows
   const [courseTab, setCourseTab] = useState<"all" | "active">("all")
@@ -31,7 +37,19 @@ export function Cursos() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     const form = new FormData(event.currentTarget as HTMLFormElement)
+    setFormError("")
+    if (
+      !form.getAll("courseDays").length ||
+      String(form.get("startTime")) >= String(form.get("endTime"))
+    ) {
+      setFormError("Selecione os dias e informe um horário final posterior ao inicial.")
+      return
+    }
     const course: Course = {
+      enrollmentPeriod: {
+        start: String(form.get("registrationStart")),
+        end: String(form.get("registrationEnd")),
+      },
       id: crypto.randomUUID(),
       projectId:
         association === "project"
@@ -70,10 +88,10 @@ export function Cursos() {
     courseTab === "active" ? courses.filter((course) => course.status === "Ativo") : courses
   const courseSummary: [string, string, IconName, string][] = [
     [String(courses.filter((c) => c.status === "Ativo").length), "Cursos ativos", "book", "orange"],
-    [String(classData.length), "Turmas cadastradas", "users", "teal"],
+    [String(courses.reduce((total, c) => total + c.vacancies, 0)), "Vagas totais", "users", "teal"],
     [
-      String(mockEnrollmentRequests.filter((row) => row.status === "Aprovada").length),
-      "Inscrições aprovadas",
+      String(courses.filter((c) => enrollmentIsOpen(c.id)).length),
+      "Inscrições abertas",
       "students",
       "blue",
     ],
@@ -82,9 +100,14 @@ export function Cursos() {
   return (
     <div className="mx-auto max-w-7xl">
       <RepositoryFeedback state={repository} />
+      {formError && (
+        <p role="alert" className="text-red-800">
+          {formError}
+        </p>
+      )}
       <PageHeading
         eyebrow="Catálogo de capacitações"
-        title="Cursos"
+        title="Gestão de cursos"
         description="Estruture as capacitações, organize turmas e disponibilize novas oportunidades para os alunos."
         action={
           <button
@@ -205,6 +228,14 @@ export function Cursos() {
             <label>
               <span className="field-label">Data final do curso</span>
               <input name="courseEnd" required type="date" className="standalone-input" />
+            </label>
+            <label>
+              <span className="field-label">Abertura das inscrições</span>
+              <input name="registrationStart" type="date" required className="standalone-input" />
+            </label>
+            <label>
+              <span className="field-label">Encerramento das inscrições</span>
+              <input name="registrationEnd" type="date" required className="standalone-input" />
             </label>
           </div>
 
@@ -346,18 +377,18 @@ export function Cursos() {
           </div>
         </div>
         <div className="mt-6 overflow-x-auto">
-          <div className="min-w-[44rem]">
-            <div className="grid grid-cols-[1.7fr_1fr_0.7fr_0.7fr_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-extrabold uppercase tracking-wider text-muted">
+          <div className="grid min-w-[54rem] grid-cols-5 gap-x-6 px-3">
+            <div className="col-span-full grid grid-cols-subgrid border-b border-slate-100 pb-3 text-xs font-extrabold uppercase tracking-wider text-muted">
               <span>Curso</span>
               <span>Vínculo</span>
-              <span>Carga horária</span>
-              <span>Vagas</span>
-              <span>Ação</span>
+              <span className="text-center">Carga horária</span>
+              <span className="text-center">Vagas</span>
+              <span className="text-center">Ação</span>
             </div>
             {visibleCourses.map((course) => (
               <div
                 key={course.id}
-                className="grid grid-cols-[1.7fr_1fr_0.7fr_0.7fr_auto] items-center gap-4 border-b border-slate-100 px-3 py-4 last:border-0"
+                className="col-span-full grid grid-cols-subgrid items-center border-b border-slate-100 py-4 last:border-0"
               >
                 <div className="flex items-center gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-brand-teal">
@@ -382,8 +413,10 @@ export function Cursos() {
                   </span>
                   <div className="mt-1 truncate text-xs text-muted">{course.project}</div>
                 </div>
-                <span className="text-xs font-bold">{course.hours}h</span>
-                <span className="text-xs font-bold">{course.vacancies} vagas</span>
+                <span className="text-center text-xs font-bold tabular-nums">{course.hours}h</span>
+                <span className="text-center text-xs font-bold tabular-nums">
+                  {course.vacancies} vagas
+                </span>
                 <button
                   onClick={() => {
                     setSelectedCourse(course)
@@ -398,7 +431,7 @@ export function Cursos() {
                   }}
                   aria-label={`Gerenciar ${course.title}`}
                   title={`Gerenciar ${course.title}`}
-                  className="rounded-xl bg-blue-soft px-4 py-2.5 text-xs font-extrabold text-brand-blue hover:bg-brand-blue hover:text-white"
+                  className="justify-self-center rounded-xl bg-blue-soft px-4 py-2.5 text-xs font-extrabold text-brand-blue hover:bg-brand-blue hover:text-white"
                 >
                   Gerenciar curso
                 </button>
@@ -416,6 +449,7 @@ export function Cursos() {
           <div className="flex flex-col justify-between gap-5 sm:flex-row">
             <div>
               <span className="badge badge-teal">Curso publicado</span>
+              <p className="mt-2 text-xs">Inscrições: {enrollmentPeriodLabel(selectedCourse.id)}</p>
               <h2 className="mt-3 text-xl font-extrabold">{selectedCourse.title}</h2>
               <p className="mt-2 text-xs text-muted">
                 {selectedCourse.project} · {selectedCourse.hours}h de carga horária ·{" "}
@@ -530,6 +564,7 @@ export function Cursos() {
                     ? null
                     : (projectData.find((p) => p.id === String(form.get("project")))?.id ?? null),
                 title: String(form.get("title")),
+                description: String(form.get("description")).trim(),
                 hours: Number(form.get("hours")),
                 type: form.get("type") === "Avulso" ? "Avulso" : "Projeto",
                 project:
@@ -576,6 +611,7 @@ export function Cursos() {
                 <span className="field-label">Nome do curso</span>
                 <input
                   name="title"
+                  required
                   defaultValue={selectedCourse.title}
                   className="standalone-input"
                 />
@@ -585,8 +621,19 @@ export function Cursos() {
                 <input
                   name="hours"
                   type="number"
+                  required
+                  min="1"
                   defaultValue={selectedCourse.hours}
                   className="standalone-input"
+                />
+              </label>
+              <label className="sm:col-span-2">
+                <span className="field-label">Descrição do catálogo</span>
+                <textarea
+                  name="description"
+                  required
+                  defaultValue={selectedCourse.description}
+                  className="form-textarea"
                 />
               </label>
               <label>
@@ -625,6 +672,7 @@ export function Cursos() {
                 <span className="field-label">Dias e horários</span>
                 <input
                   name="schedule"
+                  required
                   defaultValue={selectedCourse.schedule}
                   className="standalone-input"
                 />
@@ -648,6 +696,11 @@ export function Cursos() {
                 />
               </label>
             </div>
+            {repository.error && (
+              <p role="alert" className="text-red-800">
+                {repository.error}
+              </p>
+            )}
             <button disabled={repository.busy} className="primary-button mt-7">
               Salvar alterações <Icon name="check" className="size-5" />
             </button>
@@ -663,10 +716,20 @@ export function Cursos() {
             onSubmit={(event) => {
               event.preventDefault()
               const form = new FormData(event.currentTarget)
-              writeDemo("mockEnrollmentPeriods", selectedCourse.id, {
-                start: String(form.get("start")),
-                end: String(form.get("end")),
-              })
+              if (!validDateRange(String(form.get("start")), String(form.get("end")))) {
+                setFormError("Informe um período válido para as inscrições.")
+                return
+              }
+              setFormError("")
+              try {
+                writeDemo("mockEnrollmentPeriods", selectedCourse.id, {
+                  start: String(form.get("start")),
+                  end: String(form.get("end")),
+                })
+              } catch {
+                setFormError("Não foi possível salvar o período. Tente novamente.")
+                return
+              }
               setShowEnrollmentPeriodModal(false)
             }}
             className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
@@ -719,6 +782,11 @@ export function Cursos() {
                 />
               </label>
             </div>
+            {formError && (
+              <p role="alert" className="text-red-800">
+                {formError}
+              </p>
+            )}
             <button className="primary-button mt-6">
               Salvar período <Icon name="check" className="size-5" />
             </button>
