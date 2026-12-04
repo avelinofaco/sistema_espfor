@@ -48,7 +48,7 @@ export function DocumentArchivePage() {
     <div className="mx-auto max-w-7xl">
       <PageHeading
         eyebrow="Repositório institucional"
-        title="Acervo de Documentos"
+        title="Arquivo de documentos"
         description="Consulte certificados e declarações emitidos pelo sistema e importados da base histórica."
         action={
           <span className="badge badge-blue">

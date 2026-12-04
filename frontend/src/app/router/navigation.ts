@@ -7,7 +7,7 @@ export const navigation: NavigationItem[] = [
   { id: "students", label: "Alunos", icon: "students" },
   { id: "attendance", label: "Frequência", icon: "calendar" },
   { id: "documents", label: "Documentação", icon: "document" },
-  { id: "documentArchive", label: "Acervo de Documentos", icon: "folder" },
+  { id: "documentArchive", label: "Arquivo de documentos", icon: "folder" },
   { id: "materials", label: "Materiais", icon: "folder" },
   { id: "lectures", label: "Palestras", icon: "calendar" },
   { id: "auditLogs", label: "Logs de Auditoria", icon: "lock" },

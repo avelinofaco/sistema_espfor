@@ -501,7 +501,7 @@ export function SecretaryDocumentsPage({ profile }: { profile: Profile }) {
             <div>
               <h2 className="text-lg font-extrabold">Importar Base Histórica (Planilha)</h2>
               <p className="mt-1 text-xs text-muted">
-                Adicione certificados legados ao Acervo de Documentos e continue a numeração
+                Adicione certificados legados ao Arquivo de documentos e continue a numeração
                 sequencial.
               </p>
             </div>

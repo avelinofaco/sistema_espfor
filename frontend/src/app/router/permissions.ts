@@ -65,7 +65,7 @@ export const viewLabels: Record<DashboardView, string> = {
   students: "Usuários",
   attendance: "Frequências e notas",
   documents: "Documentos",
-  documentArchive: "Acervo",
+  documentArchive: "Arquivo de documentos",
   materials: "Materiais",
   lectures: "Palestras",
   auditLogs: "Auditoria",
