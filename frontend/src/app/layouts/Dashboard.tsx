@@ -4,7 +4,7 @@ import { resetAcademicDemo, getMockMode, mockKeys } from "@/mocks/repositories/a
 import { useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { Sidebar } from "./Sidebar"
-import { canManage, viewLabels } from "@/app/router/permissions"
+import { can, canManage, viewLabels } from "@/app/router/permissions"
 import { getDemoRevision, subscribeDemo, mockUserNotifications } from "@/mocks/legacyData"
 import { downloadDocument } from "@/features/overview/legacyHelpers"
 import type { CalendarEvent, DashboardView, SessionUser } from "@/shared/types"
@@ -14,6 +14,7 @@ import { CursosSecretaria } from "@/features/enrollment/pages/CursosSecretaria"
 import { Projetos } from "@/features/projects/pages/Projetos"
 import { Turmas } from "@/features/classes/pages/Turmas"
 import { LecturesPage, SpeakerMaterialsPage } from "@/features/lectures/pages/Palestras"
+import { SecretaryLecturesPage } from "@/features/lectures/pages/SecretaryLecturesPage"
 import { AttendancePage } from "@/features/attendance/pages/Acompanhamento"
 import { FrequenciaProfessor } from "@/features/attendance/pages/FrequenciaProfessor"
 import { VisaoGeralAluno } from "@/features/overview/pages/VisaoGeralAluno"
@@ -153,12 +154,10 @@ export function Dashboard({
         )
 
       case "lectures":
-        return (
-          <LecturesPage
-            user={user}
-            onNavigate={setActiveView}
-            onChange={() => setLectureVersion((version) => version + 1)}
-          />
+        return can("lecture.write", user.profile) ? (
+          <SecretaryLecturesPage onChange={() => setLectureVersion((version) => version + 1)} />
+        ) : (
+          <LecturesPage user={user} onNavigate={setActiveView} />
         )
 
       case "auxiliaryTables":
