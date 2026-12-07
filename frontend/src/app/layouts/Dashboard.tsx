@@ -4,7 +4,7 @@ import { resetAcademicDemo, getMockMode, mockKeys } from "@/mocks/repositories/a
 import { useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { Sidebar } from "./Sidebar"
-import { canManage, viewLabels } from "@/app/router/permissions"
+import { can, canManage, viewLabels } from "@/app/router/permissions"
 import { getDemoRevision, subscribeDemo } from "@/mocks/legacyData"
 import { NotificationCenter } from "@/features/notifications/components/NotificationCenter"
 import type { CalendarEvent, DashboardView, SessionUser } from "@/shared/types"
@@ -14,10 +14,12 @@ import { CursosSecretaria } from "@/features/enrollment/pages/CursosSecretaria"
 import { Projetos } from "@/features/projects/pages/Projetos"
 import { Turmas } from "@/features/classes/pages/Turmas"
 import { LecturesPage, SpeakerMaterialsPage } from "@/features/lectures/pages/Palestras"
+import { SecretaryLecturesPage } from "@/features/lectures/pages/SecretaryLecturesPage"
 import { AttendancePage } from "@/features/attendance/pages/Acompanhamento"
 import { FrequenciaProfessor } from "@/features/attendance/pages/FrequenciaProfessor"
 import { VisaoGeralAluno } from "@/features/overview/pages/VisaoGeralAluno"
 import { VisaoGeralPerfil } from "@/features/overview/pages/VisaoGeralPerfil"
+import { VisaoGeralCoordenador } from "@/features/overview/pages/VisaoGeralCoordenador"
 import { StudentDocumentsPage } from "@/features/documents/pages/StudentDocumentsPage"
 import { SecretaryDocumentsPage } from "@/features/documents/pages/SecretaryDocumentsPage"
 import { DocumentArchivePage } from "@/features/documents/pages/DocumentArchivePage"
@@ -143,12 +145,10 @@ export function Dashboard({
         )
 
       case "lectures":
-        return (
-          <LecturesPage
-            user={user}
-            onNavigate={setActiveView}
-            onChange={() => setLectureVersion((version) => version + 1)}
-          />
+        return can("lecture.write", user.profile) ? (
+          <SecretaryLecturesPage onChange={() => setLectureVersion((version) => version + 1)} />
+        ) : (
+          <LecturesPage user={user} onNavigate={setActiveView} />
         )
 
       case "auxiliaryTables":
@@ -195,6 +195,8 @@ export function Dashboard({
         )
 
       case "overview":
+        if (user.profile === "Coordenador")
+          return <VisaoGeralCoordenador onNavigate={setActiveView} />
         return user.profile === "Aluno" ? (
           <VisaoGeralAluno
             user={user}
