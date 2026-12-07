@@ -19,6 +19,7 @@ import { AttendancePage } from "@/features/attendance/pages/Acompanhamento"
 import { FrequenciaProfessor } from "@/features/attendance/pages/FrequenciaProfessor"
 import { VisaoGeralAluno } from "@/features/overview/pages/VisaoGeralAluno"
 import { VisaoGeralPerfil } from "@/features/overview/pages/VisaoGeralPerfil"
+import { VisaoGeralCoordenador } from "@/features/overview/pages/VisaoGeralCoordenador"
 import { StudentDocumentsPage } from "@/features/documents/pages/StudentDocumentsPage"
 import { SecretaryDocumentsPage } from "@/features/documents/pages/SecretaryDocumentsPage"
 import { DocumentArchivePage } from "@/features/documents/pages/DocumentArchivePage"
@@ -204,6 +205,8 @@ export function Dashboard({
         )
 
       case "overview":
+        if (user.profile === "Coordenador")
+          return <VisaoGeralCoordenador onNavigate={setActiveView} />
         return user.profile === "Aluno" ? (
           <VisaoGeralAluno
             user={user}
