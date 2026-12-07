@@ -5,8 +5,8 @@ import { useState } from "react"
 import { Icon } from "@/shared/ui/Icon"
 import { Sidebar } from "./Sidebar"
 import { can, canManage, viewLabels } from "@/app/router/permissions"
-import { getDemoRevision, subscribeDemo, mockUserNotifications } from "@/mocks/legacyData"
-import { downloadDocument } from "@/features/overview/legacyHelpers"
+import { getDemoRevision, subscribeDemo } from "@/mocks/legacyData"
+import { NotificationCenter } from "@/features/notifications/components/NotificationCenter"
 import type { CalendarEvent, DashboardView, SessionUser } from "@/shared/types"
 import { Cursos } from "@/features/courses/pages/Cursos"
 import { CursosAluno } from "@/features/courses/pages/CursosAluno"
@@ -58,8 +58,6 @@ export function Dashboard({
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
 
-  const [notificationOpen, setNotificationOpen] = useState(false)
-
   const [, setLectureVersion] = useState(0)
 
   const [calendarEvents, setCalendarEvents] = useDemoPreference<CalendarEvent[]>("calendar", [
@@ -79,14 +77,6 @@ export function Dashboard({
       audience: "Aluno",
     },
   ])
-
-  const userNotifications = mockUserNotifications.filter((notification) =>
-    notification.userId
-      ? notification.userId === user.userId
-      : notification.user
-        ? notification.user === user.name
-        : notification.role === user.profile,
-  )
 
   function renderPage() {
     switch (activeView) {
@@ -227,7 +217,7 @@ export function Dashboard({
     <div className="min-h-screen bg-canvas text-ink">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-[80] focus:bg-white focus:p-3"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-80 focus:bg-white focus:p-3"
       >
         Pular para o conteúdo
       </a>
@@ -263,65 +253,7 @@ export function Dashboard({
             {user.profile} / {viewLabels[activeView]}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
-            <div className="relative">
-              <button
-                onClick={() => setNotificationOpen((value) => !value)}
-                aria-label="Notificações"
-                title="Notificações"
-                className="icon-button relative"
-              >
-                <Icon name="bell" />
-                {userNotifications.length > 0 && (
-                  <span className="absolute right-2.5 top-2.5 size-2 rounded-full border-2 border-white bg-brand-orange" />
-                )}
-              </button>
-              {notificationOpen && (
-                <div className="absolute right-[-3rem] sm:right-0 top-14 z-50 w-[min(20rem,calc(100vw-1rem))] animate-reveal rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-                  <div className="flex items-center justify-between px-2 pb-3">
-                    <div className="text-sm font-extrabold">Notificações</div>
-                    <span className="badge badge-orange">{userNotifications.length}</span>
-                  </div>
-                  <div className="max-h-80 space-y-2 overflow-y-auto">
-                    {userNotifications.length ? (
-                      userNotifications.map((notification) => (
-                        <div key={notification.id} className="rounded-xl bg-slate-50 p-3">
-                          <div className="text-xs font-extrabold">{notification.title}</div>
-                          <p className="mt-1 text-xs leading-5 text-muted">
-                            {notification.message}
-                          </p>
-                          {notification.downloadUrl ? (
-                            <a
-                              href={notification.downloadUrl}
-                              download={notification.downloadFileName ?? "documento-espfor.pdf"}
-                              className="mt-3 inline-flex rounded-lg bg-brand-orange px-3 py-2 text-xs font-extrabold text-white"
-                            >
-                              Baixar documento
-                            </a>
-                          ) : notification.downloadContent ? (
-                            <button
-                              onClick={() =>
-                                downloadDocument(
-                                  notification.downloadTitle ?? "Documento ESPFOR",
-
-                                  notification.downloadContent ?? "",
-                                )
-                              }
-                              className="mt-3 rounded-lg bg-brand-orange px-3 py-2 text-xs font-extrabold text-white"
-                            >
-                              Baixar documento
-                            </button>
-                          ) : null}
-                        </div>
-                      ))
-                    ) : (
-                      <div className="py-8 text-center text-xs text-muted">
-                        Nenhuma notificação nova.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationCenter key={user.userId} user={user} onNavigate={setActiveView} />
             <div className="mx-1 hidden h-8 w-px bg-slate-200 sm:block" />
             <div className="relative">
               <button

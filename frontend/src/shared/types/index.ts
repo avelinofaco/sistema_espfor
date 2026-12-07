@@ -244,6 +244,9 @@ export type UserNotification = {
   downloadContent?: string
   downloadUrl?: string
   downloadFileName?: string
+  createdAt?: string
+  readBy?: string[]
+  actionView?: DashboardView
 }
 
 export type LectureParticipant = {
